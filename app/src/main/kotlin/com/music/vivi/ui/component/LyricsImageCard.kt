@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -276,6 +277,8 @@ fun LyricsImageCard(
                 .border(1.dp, mainTextColor.copy(alpha = 0.12f), RoundedCornerShape(cardCornerRadius))
         )
 
+        val appFontFamily = MaterialTheme.typography.headlineLarge.fontFamily
+
         // Content Column: height wraps content dynamically based on lyrics!
         Column(
             modifier = Modifier
@@ -293,6 +296,7 @@ fun LyricsImageCard(
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
+                    fontFamily = appFontFamily,
                     letterSpacing = 0.05.em
                 )
                 Spacer(modifier = Modifier.width(7.dp))
@@ -315,6 +319,7 @@ fun LyricsImageCard(
                 fontSize = 18.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.Bold,
+                fontFamily = appFontFamily,
                 textAlign = textAlign,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -347,6 +352,7 @@ fun LyricsImageCard(
                         color = mainTextColor,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
+                        fontFamily = appFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 2.dp)
@@ -356,6 +362,7 @@ fun LyricsImageCard(
                         color = secondaryColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
+                        fontFamily = appFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

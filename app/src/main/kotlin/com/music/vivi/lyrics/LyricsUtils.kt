@@ -1277,6 +1277,20 @@ object LyricsUtils {
         sb.toString()
     }
 
+    fun hasArabicScript(text: String): Boolean = ArabicUrduRomanizer.hasArabicScript(text)
+
+    fun isArabic(text: String): Boolean = ArabicUrduRomanizer.isArabic(text)
+
+    fun isUrdu(text: String): Boolean = ArabicUrduRomanizer.isUrdu(text)
+
+    suspend fun romanizeArabic(text: String): String = withContext(Dispatchers.Default) {
+        ArabicUrduRomanizer.romanizeArabic(text)
+    }
+
+    suspend fun romanizeUrdu(text: String): String = withContext(Dispatchers.Default) {
+        ArabicUrduRomanizer.romanizeUrdu(text)
+    }
+
     private fun isCyrillicVowel(char: Char): Boolean {
         return "АаЕеЄєИиІіЇїОоУуЮюЯяЫыЭэ".contains(char)
     }

@@ -54,6 +54,7 @@ import com.music.vivi.ui.component.Material3SettingsItem
 import com.music.vivi.ui.theme.OutfitFontFamily
 import com.music.vivi.ui.theme.PlusJakartaSansFontFamily
 import com.music.vivi.ui.theme.PoppinsFontFamily
+import com.music.vivi.ui.theme.resolveAppFontFamily
 import com.music.vivi.ui.utils.backToMain
 import com.music.vivi.utils.rememberPreference
 
@@ -116,24 +117,10 @@ fun FontSelectionScreen(
     }
 
     val activeFontFamily = remember(selectedFont, customFontPath) {
-        when (AppFont.fromValue(selectedFont)) {
-            AppFont.POPPINS -> PoppinsFontFamily
-            AppFont.SYSTEM -> FontFamily.Default
-            AppFont.OUTFIT -> OutfitFontFamily
-            AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
-            AppFont.CUSTOM -> {
-                try {
-                    if (customFontPath.isNotEmpty() && File(customFontPath).exists()) {
-                        val typeface = android.graphics.Typeface.createFromFile(customFontPath)
-                        FontFamily(androidx.compose.ui.text.font.Typeface(typeface))
-                    } else {
-                        FontFamily.Default
-                    }
-                } catch (e: Exception) {
-                    FontFamily.Default
-                }
-            }
-        }
+        resolveAppFontFamily(selectedFont, customFontPath)
+    }
+    val customFontPreviewFamily = remember(customFontPath) {
+        resolveAppFontFamily(AppFont.CUSTOM.value, customFontPath)
     }
 
     Column(
@@ -299,7 +286,7 @@ fun FontSelectionScreen(
                             title = {
                                 Text(
                                     text = stringResource(R.string.font_custom),
-                                    fontFamily = activeFontFamily.takeIf { selectedFont == AppFont.CUSTOM.value } ?: FontFamily.Default
+                                    fontFamily = customFontPreviewFamily
                                 )
                             },
                             description = {

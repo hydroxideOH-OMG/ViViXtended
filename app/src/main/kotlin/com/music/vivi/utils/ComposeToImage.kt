@@ -16,7 +16,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -38,6 +37,8 @@ import coil3.toBitmap
 import com.music.vivi.R
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.ui.component.LyricsBackgroundStyle
+import com.music.vivi.ui.theme.readSelectedAppFont
+import com.music.vivi.ui.theme.resolveAppTypeface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -56,7 +57,9 @@ object ComposeToImage {
         backgroundStyle: LyricsBackgroundStyle = LyricsBackgroundStyle.BLUR,
         textColor: Int? = null,
         secondaryTextColor: Int? = null,
-        lyricsAlignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
+        lyricsAlignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+        selectedFont: String? = null,
+        customFontPath: String? = null,
     ): Bitmap = createLyricsImage(
         context = context,
         coverArtUrl = mediaMetadata.thumbnailUrl,
@@ -69,7 +72,9 @@ object ComposeToImage {
         backgroundStyle = backgroundStyle,
         textColor = textColor,
         secondaryTextColor = secondaryTextColor,
-        lyricsAlignment = lyricsAlignment
+        lyricsAlignment = lyricsAlignment,
+        selectedFont = selectedFont,
+        customFontPath = customFontPath,
     )
 
     suspend fun createLyricsImage(
@@ -84,7 +89,9 @@ object ComposeToImage {
         backgroundStyle: LyricsBackgroundStyle = LyricsBackgroundStyle.SOLID,
         textColor: Int? = null,
         secondaryTextColor: Int? = null,
-        lyricsAlignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
+        lyricsAlignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+        selectedFont: String? = null,
+        customFontPath: String? = null,
     ): Bitmap = withContext(Dispatchers.Default) {
         val defaultBackgroundColor = 0xFF121212.toInt()
         val defaultTextColor = 0xFFFFFFFF.toInt()
@@ -93,6 +100,15 @@ object ComposeToImage {
         val bgColor = backgroundColor ?: defaultBackgroundColor
         val mainTextColor = textColor ?: defaultTextColor
         val secondaryTxtColor = secondaryTextColor ?: defaultSecondaryTextColor
+
+        val (resolvedFontKey, resolvedCustomPath) = if (selectedFont != null && customFontPath != null) {
+            selectedFont to customFontPath
+        } else {
+            val (storedFont, storedPath) = readSelectedAppFont(context)
+            (selectedFont ?: storedFont) to (customFontPath ?: storedPath)
+        }
+        val boldTypeface = resolveAppTypeface(context, resolvedFontKey, resolvedCustomPath, weight = 700)
+        val mediumTypeface = resolveAppTypeface(context, resolvedFontKey, resolvedCustomPath, weight = 500)
 
         val imageWidth = 1080
         val scale = imageWidth / 360f
@@ -108,7 +124,7 @@ object ComposeToImage {
         val lyricsPaint = TextPaint().apply {
             color = mainTextColor
             textSize = 18f * scale
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = boldTypeface
             isAntiAlias = true
             letterSpacing = 0.005f
         }
@@ -240,7 +256,7 @@ object ComposeToImage {
         val appNamePaint = TextPaint().apply {
             color = 0xFFFFFFFF.toInt() // Solid crisp white text
             textSize = 13f * scale
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = boldTypeface
             isAntiAlias = true
             letterSpacing = 0.05f
         }
@@ -299,14 +315,14 @@ object ComposeToImage {
         val titlePaint = TextPaint().apply {
             color = mainTextColor
             textSize = 18f * scale
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = boldTypeface
             isAntiAlias = true
         }
 
         val artistPaint = TextPaint().apply {
             color = secondaryTxtColor
             textSize = 14f * scale
-            typeface = Typeface.DEFAULT
+            typeface = mediumTypeface
             isAntiAlias = true
         }
 

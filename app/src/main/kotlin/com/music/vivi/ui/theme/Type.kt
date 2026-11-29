@@ -20,6 +20,13 @@ import androidx.compose.ui.unit.sp
 val OutfitFontFamily = FontFamily(
     Font(
         resId = com.music.vivi.R.font.outfit,
+        weight = FontWeight.Light,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(300)
+        )
+    ),
+    Font(
+        resId = com.music.vivi.R.font.outfit,
         weight = FontWeight.Normal,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(400)
@@ -34,9 +41,23 @@ val OutfitFontFamily = FontFamily(
     ),
     Font(
         resId = com.music.vivi.R.font.outfit,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600)
+        )
+    ),
+    Font(
+        resId = com.music.vivi.R.font.outfit,
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(700)
+        )
+    ),
+    Font(
+        resId = com.music.vivi.R.font.outfit,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(800)
         )
     )
 )
@@ -45,6 +66,13 @@ val OutfitFontFamily = FontFamily(
 val PlusJakartaSansFontFamily = FontFamily(
     Font(
         resId = com.music.vivi.R.font.plus_jakarta_sans,
+        weight = FontWeight.Light,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(300)
+        )
+    ),
+    Font(
+        resId = com.music.vivi.R.font.plus_jakarta_sans,
         weight = FontWeight.Normal,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(400)
@@ -59,9 +87,23 @@ val PlusJakartaSansFontFamily = FontFamily(
     ),
     Font(
         resId = com.music.vivi.R.font.plus_jakarta_sans,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600)
+        )
+    ),
+    Font(
+        resId = com.music.vivi.R.font.plus_jakarta_sans,
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(700)
+        )
+    ),
+    Font(
+        resId = com.music.vivi.R.font.plus_jakarta_sans,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(800)
         )
     )
 )

@@ -82,7 +82,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -176,11 +175,14 @@ import com.music.vivi.LocalDatabase
 import com.music.vivi.LocalListenTogetherManager
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
+import com.music.vivi.constants.AppFont
+import com.music.vivi.constants.CustomFontPathKey
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.LyricsAnimationStyle
 import com.music.vivi.constants.LyricsAnimationStyleKey
 import com.music.vivi.constants.LyricsClickKey
 import com.music.vivi.constants.LyricsRomanizeAllKey
+import com.music.vivi.constants.LyricsRomanizeArabicKey
 import com.music.vivi.constants.LyricsRomanizeAsMainKey
 import com.music.vivi.constants.LyricsRomanizeBelarusianKey
 import com.music.vivi.constants.LyricsRomanizeBulgarianKey
@@ -189,6 +191,7 @@ import com.music.vivi.constants.LyricsRomanizeCyrillicByLineKey
 import com.music.vivi.constants.LyricsRomanizeHindiKey
 import com.music.vivi.constants.LyricsRomanizePunjabiKey
 import com.music.vivi.constants.LyricsRomanizeMalayalamKey
+import com.music.vivi.constants.LyricsRomanizeUrduKey
 import com.music.vivi.constants.LyricsRomanizeJapaneseKey
 import com.music.vivi.constants.LyricsRomanizeKoreanKey
 import com.music.vivi.constants.LyricsRomanizeKyrgyzKey
@@ -198,6 +201,7 @@ import com.music.vivi.constants.LyricsRomanizeSerbianKey
 import com.music.vivi.constants.LyricsRomanizeUkrainianKey
 import com.music.vivi.constants.LyricsScrollKey
 import com.music.vivi.constants.LyricsTextPositionKey
+import com.music.vivi.constants.SelectedFontKey
 import com.music.vivi.constants.UseNewPlayerDesignKey
 import com.music.vivi.constants.PlayerBackgroundStyle
 import com.music.vivi.constants.OpenRouterApiKey
@@ -307,6 +311,10 @@ fun Lyrics(
     val romanizeHindiLyrics by rememberPreference(LyricsRomanizeHindiKey, true)
     val romanizePunjabiLyrics by rememberPreference(LyricsRomanizePunjabiKey, true)
     val romanizeMalayalamLyrics by rememberPreference(LyricsRomanizeMalayalamKey, true)
+    val romanizeArabicLyrics by rememberPreference(LyricsRomanizeArabicKey, true)
+    val romanizeUrduLyrics by rememberPreference(LyricsRomanizeUrduKey, true)
+    val selectedFontValue by rememberPreference(SelectedFontKey, AppFont.POPPINS.value)
+    val customFontPath by rememberPreference(CustomFontPathKey, "")
     val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.VIVIMUSIC_1)
     val lyricsTextSize = 24f
     val lyricsLineSpacing = 1.3f
@@ -357,45 +365,82 @@ fun Lyrics(
         }
     }
 
+    val showRomanized = (currentSong?.romanizeLyrics != false) && (
+        romanizeAllLyrics ||
+            romanizeJapaneseLyrics ||
+            romanizeKoreanLyrics ||
+            romanizeRussianLyrics ||
+            romanizeUkrainianLyrics ||
+            romanizeSerbianLyrics ||
+            romanizeBulgarianLyrics ||
+            romanizeBelarusianLyrics ||
+            romanizeKyrgyzLyrics ||
+            romanizeMacedonianLyrics ||
+            romanizeChineseLyrics ||
+            romanizeHindiLyrics ||
+            romanizePunjabiLyrics ||
+            romanizeMalayalamLyrics ||
+            romanizeArabicLyrics ||
+            romanizeUrduLyrics
+        )
+
     LaunchedEffect(
         lines, currentSong?.id, currentSong?.romanizeLyrics, romanizeAllLyrics,
         romanizeJapaneseLyrics, romanizeKoreanLyrics, romanizeRussianLyrics,
         romanizeUkrainianLyrics, romanizeSerbianLyrics, romanizeBulgarianLyrics,
         romanizeBelarusianLyrics, romanizeKyrgyzLyrics, romanizeMacedonianLyrics,
-        romanizeChineseLyrics, romanizeHindiLyrics, romanizePunjabiLyrics, romanizeMalayalamLyrics
+        romanizeChineseLyrics, romanizeHindiLyrics, romanizePunjabiLyrics,
+        romanizeMalayalamLyrics, romanizeArabicLyrics, romanizeUrduLyrics
     ) {
-        if (lines.isNotEmpty() && currentSong?.romanizeLyrics != false) {
-            val enabledLanguages: Set<String>? = if (romanizeAllLyrics) {
-                null
-            } else {
-                buildSet<String> {
-                    if (romanizeJapaneseLyrics) add("ja")
-                    if (romanizeKoreanLyrics) add("ko")
-                    if (romanizeChineseLyrics) add("zh-CN")
-                    if (romanizeHindiLyrics) add("hi")
-                    if (romanizePunjabiLyrics) add("pa")
-                    if (romanizeMalayalamLyrics) add("ml")
-                    if (romanizeRussianLyrics) add("ru")
-                    if (romanizeUkrainianLyrics) add("uk")
-                    if (romanizeSerbianLyrics) add("sr")
-                    if (romanizeBulgarianLyrics) add("bg")
-                    if (romanizeBelarusianLyrics) add("be")
-                    if (romanizeKyrgyzLyrics) add("ky")
-                    if (romanizeMacedonianLyrics) add("mk")
-                }
-            }
-            LyricsRomanizationHelper.romanizeLyrics(
-                lyrics = lines,
-                songId = currentSong?.id ?: lyricsEntity?.id ?: "",
-                context = context,
-                enabledLanguages = enabledLanguages
-            )
+        if (lines.isEmpty()) return@LaunchedEffect
+        if (!showRomanized) {
+            lines.forEach { it.romanizedTextFlow.value = null }
+            return@LaunchedEffect
         }
+        val enabledLanguages: Set<String>? = if (romanizeAllLyrics) {
+            null
+        } else {
+            buildSet<String> {
+                if (romanizeJapaneseLyrics) add("ja")
+                if (romanizeKoreanLyrics) add("ko")
+                if (romanizeChineseLyrics) add("zh-CN")
+                if (romanizeHindiLyrics) add("hi")
+                if (romanizePunjabiLyrics) add("pa")
+                if (romanizeMalayalamLyrics) add("ml")
+                if (romanizeArabicLyrics) add("ar")
+                if (romanizeUrduLyrics) add("ur")
+                if (romanizeRussianLyrics) add("ru")
+                if (romanizeUkrainianLyrics) add("uk")
+                if (romanizeSerbianLyrics) add("sr")
+                if (romanizeBulgarianLyrics) add("bg")
+                if (romanizeBelarusianLyrics) add("be")
+                if (romanizeKyrgyzLyrics) add("ky")
+                if (romanizeMacedonianLyrics) add("mk")
+            }
+        }
+        if (enabledLanguages != null && enabledLanguages.isEmpty()) {
+            lines.forEach { it.romanizedTextFlow.value = null }
+            return@LaunchedEffect
+        }
+        LyricsRomanizationHelper.romanizeLyrics(
+            lyrics = lines,
+            songId = currentSong?.id ?: lyricsEntity?.id ?: "",
+            context = context,
+            enabledLanguages = enabledLanguages
+        )
     }
     val isSynced =
         remember(lyrics) {
             !lyrics.isNullOrEmpty() && lyrics.startsWith("[")
         }
+
+    val displayLines = remember(lines, lyricsAnimationStyle, isSynced) {
+        if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1 && isSynced) {
+            lines.withInstrumentalGaps()
+        } else {
+            lines
+        }
+    }
 
     // State for translation status
     val translationStatus by LyricsTranslationHelper.status.collectAsState()
@@ -1030,21 +1075,7 @@ fun Lyrics(
                     distanceFromCurrent = kotlin.math.abs(index - deferredCurrentLineIndex),
                     lyricsTextPosition = lyricsTextPosition,
                     textColor = textColor,
-                    showRomanized = currentSong?.romanizeLyrics == true && (
-                            romanizeAllLyrics ||
-                                    romanizeJapaneseLyrics ||
-                                    romanizeKoreanLyrics ||
-                                    romanizeRussianLyrics ||
-                                    romanizeUkrainianLyrics ||
-                                    romanizeSerbianLyrics ||
-                                    romanizeBulgarianLyrics ||
-                                    romanizeBelarusianLyrics ||
-                                    romanizeKyrgyzLyrics ||
-                                    romanizeMacedonianLyrics ||
-                                    romanizeChineseLyrics ||
-                                    romanizeHindiLyrics ||
-                                    romanizePunjabiLyrics ||
-                                    romanizeMalayalamLyrics),
+                    showRomanized = showRomanized,
                     showTranslated = hasActiveTranslations,
                     isAutoScrollActive = isAutoScrollEnabled,
                     isSelectionModeActive = isSelectionModeActive,
@@ -1343,14 +1374,6 @@ fun Lyrics(
                 isPlaying = isPlaying,
             )
 
-            val displayLines = remember(lines, lyricsAnimationStyle, isSynced) {
-                if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1 && isSynced) {
-                    lines.withInstrumentalGaps()
-                } else {
-                    lines
-                }
-            }
-
             val lineAlignments = remember(displayLines) {
                 computeLineAlignments(displayLines)
             }
@@ -1519,22 +1542,6 @@ fun Lyrics(
                 ) { index, item ->
                     val isSelected = selectedIndices.contains(index)
                     if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1) {
-                        val showRomanized = (currentSong?.romanizeLyrics != false) && (
-                                romanizeAllLyrics ||
-                                        romanizeJapaneseLyrics ||
-                                        romanizeKoreanLyrics ||
-                                        romanizeRussianLyrics ||
-                                        romanizeUkrainianLyrics ||
-                                        romanizeSerbianLyrics ||
-                                        romanizeBulgarianLyrics ||
-                                        romanizeBelarusianLyrics ||
-                                        romanizeKyrgyzLyrics ||
-                                        romanizeMacedonianLyrics ||
-                                        romanizeChineseLyrics ||
-                                        romanizeHindiLyrics ||
-                                        romanizePunjabiLyrics ||
-                                        romanizeMalayalamLyrics)
-
                         val romanizedText by item.romanizedTextFlow.collectAsState()
                         val isRomanizedAvailable = showRomanized && romanizedText != null
                         val mainText = if (romanizeAsMain && isRomanizedAvailable) romanizedText!! else item.text
@@ -1839,7 +1846,7 @@ fun Lyrics(
                                     val position = drawnAt()
                                     when {
                                         position >= lyricLine.endMs -> drawContent()
-                                        position <= lyricLine.timeMs -> Unit
+                                        position <= lyricLine.animatesFromMs -> Unit
                                         else -> layout?.let {
                                             sweepTo(it, lyricLine.revealedChars(position), lyricLine.sweepSpans, isActive)
                                         }
@@ -2099,21 +2106,7 @@ fun Lyrics(
                             distanceFromCurrent = kotlin.math.abs(index - displayedCurrentLineIndex),
                             lyricsTextPosition = lyricsTextPosition,
                             textColor = textColor,
-                            showRomanized = currentSong?.romanizeLyrics == true && (
-                                    romanizeAllLyrics ||
-                                            romanizeJapaneseLyrics ||
-                                            romanizeKoreanLyrics ||
-                                            romanizeRussianLyrics ||
-                                            romanizeUkrainianLyrics ||
-                                            romanizeSerbianLyrics ||
-                                            romanizeBulgarianLyrics ||
-                                            romanizeBelarusianLyrics ||
-                                            romanizeKyrgyzLyrics ||
-                                            romanizeMacedonianLyrics ||
-                                            romanizeChineseLyrics ||
-                                            romanizeHindiLyrics ||
-                                            romanizePunjabiLyrics ||
-                                            romanizeMalayalamLyrics),
+                            showRomanized = showRomanized,
                             showTranslated = hasActiveTranslations,
                             isAutoScrollActive = isAutoScrollEnabled,
                             isSelectionModeActive = isSelectionModeActive,
@@ -2313,10 +2306,10 @@ fun Lyrics(
                         
                         val romanizedTextState by item.romanizedTextFlow.collectAsState()
                         val romanizedText = romanizedTextState
-                        val isRomanizedAvailable = romanizedText != null
+                        val isRomanizedAvailable = showRomanized && romanizedText != null
                         
                         val mainText = if (romanizeAsMain && isRomanizedAvailable) romanizedText!! else item.text
-                        val subText = if (romanizeAsMain && isRomanizedAvailable) item.text else romanizedText
+                        val subText = if (romanizeAsMain && isRomanizedAvailable) item.text else if (showRomanized) romanizedText else null
                         
                         val hasWordTimings = if (romanizeAsMain && isRomanizedAvailable) false else item.words?.isNotEmpty() == true
                         
@@ -2392,21 +2385,7 @@ fun Lyrics(
                                 lineHeight = (lyricsTextSize * lyricsLineSpacing.coerceAtMost(1.3f)).sp
                             )
                         }
-                        if (currentSong?.romanizeLyrics == true
-                            && (romanizeAllLyrics ||
-                                    romanizeJapaneseLyrics ||
-                                    romanizeKoreanLyrics ||
-                                    romanizeRussianLyrics ||
-                                    romanizeUkrainianLyrics ||
-                                    romanizeSerbianLyrics ||
-                                    romanizeBulgarianLyrics ||
-                                    romanizeBelarusianLyrics ||
-                                    romanizeKyrgyzLyrics ||
-                                    romanizeMacedonianLyrics ||
-                                    romanizeChineseLyrics ||
-                                    romanizeHindiLyrics ||
-                                    romanizePunjabiLyrics ||
-                                    romanizeMalayalamLyrics)) {
+                        if (showRomanized) {
                             // Show secondary text (romanized or original) if available
                             subText?.let { text ->
                                 Text(
@@ -2514,8 +2493,13 @@ fun Lyrics(
                     onClick = {
                         if (selectedIndices.isNotEmpty()) {
                             val sortedIndices = selectedIndices.sorted()
+                            val activeSelectionLines = if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1 && isSynced) {
+                                displayLines
+                            } else {
+                                lines
+                            }
                             val selectedLyricsText = sortedIndices
-                                .mapNotNull { lines.getOrNull(it)?.text }
+                                .mapNotNull { activeSelectionLines.getOrNull(it)?.text?.takeIf { text -> text.isNotBlank() } }
                                 .joinToString("\n")
 
                             if (selectedLyricsText.isNotBlank()) {
@@ -2690,6 +2674,7 @@ fun Lyrics(
         }
 
         val textStyleForMeasurement = TextStyle(
+            fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
             color = previewTextColor,
             fontWeight = FontWeight.Bold,
             textAlign = lyricsTextAlign
@@ -2873,7 +2858,9 @@ fun Lyrics(
                                             LyricsPosition.LEFT -> Layout.Alignment.ALIGN_NORMAL
                                             LyricsPosition.CENTER -> Layout.Alignment.ALIGN_CENTER
                                             LyricsPosition.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
-                                        }
+                                        },
+                                        selectedFont = selectedFontValue,
+                                        customFontPath = customFontPath,
                                     )
                                     val timestamp = System.currentTimeMillis()
                                     val filename = "lyrics_$timestamp"
@@ -3106,13 +3093,19 @@ private fun ContentDrawScope.riseWith(
         return
     }
     val em = layout.layoutInput.style.fontSize.toPx()
+    val textLen = layout.layoutInput.text.length
     for (visualLine in 0 until layout.lineCount) {
         val lineStart = layout.getLineStart(visualLine)
         val lineEnd = layout.getLineEnd(visualLine, visibleEnd = true)
+        val lineLeft = layout.getLineLeft(visualLine) + inset
+        val lineRight = layout.getLineRight(visualLine) + inset
         val top = layout.getLineTop(visualLine) + inset
         val bottom = layout.getLineBottom(visualLine) + inset
+        val rtl = layout.getParagraphDirection(
+            lineStart.coerceIn(0, (textLen - 1).coerceAtLeast(0))
+        ) == ResolvedTextDirection.Rtl
         var at = lineStart
-        var edge = layout.getLineLeft(visualLine) + inset
+        var edge = if (rtl) lineRight else lineLeft
         for (index in line.words.indices) {
             val span = line.wordSpans.getOrNull(index) ?: continue
             val start = maxOf(span.first, lineStart)
@@ -3123,21 +3116,33 @@ private fun ContentDrawScope.riseWith(
             if (held == null && lift <= 0.01f) continue
             val from = layout.xOn(start, visualLine, inset)
             val to = layout.xOn(end, visualLine, inset)
-            if (to <= from) continue
-            if (start > at) sliceRisen(edge, top, from, bottom, 0f)
+            val wordLeft = minOf(from, to)
+            val wordRight = maxOf(from, to)
+            if (wordRight <= wordLeft) continue
+            if (start > at) {
+                if (rtl) {
+                    sliceRisen(wordRight, top, edge, bottom, 0f)
+                } else {
+                    sliceRisen(edge, top, wordLeft, bottom, 0f)
+                }
+            }
             if (held != null) {
                 growEach(
                     layout, held, line, positionMs, visualLine,
                     start, end, top, bottom, inset, peak, em, growth,
                 )
             } else {
-                sliceRisen(from, top - peak, to, bottom, -lift * peak)
+                sliceRisen(wordLeft, top - peak, wordRight, bottom, -lift * peak)
             }
             at = end
-            edge = to
+            edge = if (rtl) wordLeft else wordRight
         }
         if (at < lineEnd) {
-            sliceRisen(edge, top, layout.getLineRight(visualLine) + inset, bottom, 0f)
+            if (rtl) {
+                sliceRisen(lineLeft, top, edge, bottom, 0f)
+            } else {
+                sliceRisen(edge, top, lineRight, bottom, 0f)
+            }
         }
     }
 }
@@ -3252,7 +3257,7 @@ private fun horizontalAt(
     val next: Float = if (spills) {
         if (rawNext > lineEndVisible) {
             val rtl = layout.getParagraphDirection(
-                visualLine.coerceAtMost(lineEndAll).coerceIn(0, (textLen - 1).coerceAtLeast(0))
+                lineStart.coerceIn(0, (textLen - 1).coerceAtLeast(0))
             ) == ResolvedTextDirection.Rtl
             val farLeft = layout.getLineLeft(visualLine)
             val farRight = layout.getLineRight(visualLine)

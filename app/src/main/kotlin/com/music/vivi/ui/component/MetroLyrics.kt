@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -56,9 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.CompositingStrategy
 import com.music.vivi.LocalPlayerConnection
+import com.music.vivi.constants.AppFont
+import com.music.vivi.constants.CustomFontPathKey
 import com.music.vivi.constants.LyricsRomanizeAsMainKey
+import com.music.vivi.constants.SelectedFontKey
 import com.music.vivi.lyrics.LyricsEntry
 import com.music.vivi.ui.screens.settings.LyricsPosition
+import com.music.vivi.ui.theme.resolveAppTypeface
 import com.music.vivi.utils.rememberPreference
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
@@ -232,7 +237,10 @@ fun MetroLyricsLine(
         }
     }
 
+    val appFontFamily = MaterialTheme.typography.headlineLarge.fontFamily
+
     val lyricStyle = TextStyle(
+        fontFamily = appFontFamily,
         fontSize = if (entry.isBackground) (lyricsTextSize * 0.7f).sp else lyricsTextSize.sp,
         fontWeight = FontWeight.Bold,
         fontStyle = if (entry.isBackground) FontStyle.Italic else FontStyle.Normal,
@@ -307,6 +315,7 @@ fun MetroLyricsLine(
                 Text(
                     text = subText,
                     fontSize = 18.sp,
+                    fontFamily = appFontFamily,
                     color = baseLineColor.copy(alpha = 0.6f),
                     textAlign = agentTextAlign,
                     fontWeight = FontWeight.SemiBold,
@@ -321,6 +330,7 @@ fun MetroLyricsLine(
                     Text(
                         text = translated,
                         fontSize = 16.sp,
+                        fontFamily = appFontFamily,
                         color = expressiveAccent.copy(alpha = 0.8f),
                         textAlign = agentTextAlign,
                         fontWeight = FontWeight.Medium,
@@ -359,8 +369,14 @@ private fun WordLevelCanvasLyrics(
     focusedAlpha: Float,
     alignment: TextAlign
 ) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
+    val selectedFontValue by rememberPreference(SelectedFontKey, AppFont.POPPINS.value)
+    val customFontPath by rememberPreference(CustomFontPathKey, "")
+    val glowTypeface = remember(context, selectedFontValue, customFontPath) {
+        resolveAppTypeface(context, selectedFontValue, customFontPath, weight = 700)
+    }
     val glowPaint = remember {
         android.graphics.Paint().apply {
             isAntiAlias = true
@@ -839,7 +855,7 @@ private fun WordLevelCanvasLyrics(
                                     glowPaint.maskFilter = BlurMaskFilter(baseGlowRadius, BlurMaskFilter.Blur.NORMAL)
                                     glowPaint.color = expressiveAccent.copy(alpha = glowAlpha).toArgb()
                                     glowPaint.textSize = lyricStyle.fontSize.toPx()
-                                    glowPaint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                                    glowPaint.typeface = glowTypeface
                                     canvas.nativeCanvas.drawText(letterLayouts[i].layoutInput.text.text, 0f, letterLayouts[i].firstBaseline, glowPaint)
                                 }
                             }

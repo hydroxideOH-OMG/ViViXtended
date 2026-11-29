@@ -2,7 +2,6 @@ package com.music.vivi.ui.player.lyricsanimation
 
 import androidx.compose.ui.unit.dp
 import com.music.vivi.lyrics.LyricsEntry
-import com.music.vivi.lyrics.LyricsUtils
 
 val WORD_RISE = 2.dp
 val WIPE_FEATHER = 30.dp
@@ -146,10 +145,18 @@ class ViviLyricLine(
     val wordSpans: List<IntRange> by lazy(LazyThreadSafetyMode.NONE) {
         var offset = 0
         words.map { word ->
-            val start = text.indexOf(word.text, offset, ignoreCase = true).takeIf { it >= 0 }
-                ?: text.indexOf(word.text.trim(), offset, ignoreCase = true).takeIf { it >= 0 }
-                ?: offset.coerceAtMost(text.length)
-            val end = (start + word.text.length).coerceAtMost(text.length)
+            val trimmed = word.text.trim()
+            val exactStart = text.indexOf(word.text, offset, ignoreCase = true)
+            val (start, matchedLength) = when {
+                exactStart >= 0 -> exactStart to word.text.length
+                trimmed.isNotEmpty() -> {
+                    val trimmedStart = text.indexOf(trimmed, offset, ignoreCase = true)
+                    if (trimmedStart >= 0) trimmedStart to trimmed.length
+                    else offset.coerceAtMost(text.length) to word.text.length
+                }
+                else -> offset.coerceAtMost(text.length) to word.text.length
+            }
+            val end = (start + matchedLength).coerceAtMost(text.length)
             offset = end
             start until end
         }
@@ -214,29 +221,32 @@ class ViviLyricLine(
 
     fun revealedChars(positionMs: Long): Float {
         if (words.isEmpty()) return if (positionMs >= timeMs) text.length.toFloat() else 0f
-        var offset = 0
         words.forEachIndexed { index, word ->
-            val start = text.indexOf(word.text, offset, ignoreCase = true).takeIf { it >= 0 }
-                ?: text.indexOf(word.text.trim(), offset, ignoreCase = true).takeIf { it >= 0 }
-                ?: offset.coerceAtMost(text.length)
-            val end = (start + word.text.length).coerceAtMost(text.length)
+            val span = wordSpans.getOrNull(index) ?: (0 until 0)
+            val start = span.first
+            val end = (span.last + 1).coerceIn(start, text.length)
             if (positionMs < word.startMs) return start.toFloat()
-            if (positionMs < word.endMs) return start + word.charsSungAt(positionMs)
+            if (positionMs < word.endMs) {
+                val spanLen = (end - start).coerceAtLeast(0)
+                val wordLen = word.text.length.coerceAtLeast(1)
+                val sung = word.charsSungAt(positionMs) * spanLen / wordLen
+                return start + sung
+            }
             val next = words.getOrNull(index + 1)
             if (next != null && positionMs < next.startMs) {
-                val gapStart = text.indexOf(next.text, end, ignoreCase = true).takeIf { it >= 0 } ?: end
+                val nextSpan = wordSpans.getOrNull(index + 1)
+                val gapStart = nextSpan?.first?.coerceAtLeast(end) ?: end
                 val pause = (next.startMs - word.endMs).coerceAtLeast(1L)
                 val through = (positionMs - word.endMs).toFloat() / pause
                 return end + through * (gapStart - end)
             }
-            offset = end
         }
         return text.length.toFloat()
     }
 }
 
 fun LyricsEntry.toViviLyricLine(nextEntryTime: Long?): ViviLyricLine {
-    val wordList = if (words != null && words.isNotEmpty() && !LyricsUtils.isHindi(text)) {
+    val wordList = if (words != null && words.isNotEmpty()) {
         words.map { wt ->
             val startMs = (wt.startTime * 1000).toLong()
             val endMs = maxOf(startMs + 50L, (wt.endTime * 1000).toLong())
@@ -304,7 +314,12 @@ private fun Char.isBlockScript(): Boolean =
         this in '゠'..'ヿ' || this in '가'..'힯'
 
 private fun Char.isJoinedScript(): Boolean =
-    this in '֐'..'ࣿ'
+    this in '\u0590'..'\u08FF' ||
+        this in '\u0900'..'\u0FFF' ||
+        this in '\u1000'..'\u109F' ||
+        this in '\u1780'..'\u17FF' ||
+        this in '\uFB50'..'\uFDFF' ||
+        this in '\uFE70'..'\uFEFF'
 
 private const val GROW_MAX_CHARS = 7
 private const val GROW_MIN_SOLO_MS = 1_100L
