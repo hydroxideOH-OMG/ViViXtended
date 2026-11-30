@@ -567,7 +567,6 @@ val DeeplFormalityKey = stringPreferencesKey("deeplFormality")
 
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 enum class LyricsAnimationStyle {
-    NONE,
     VIVIMUSIC_1,
     METRO_LYRICS,
 }

@@ -481,7 +481,6 @@ fun AppearanceSettings(
             values = LyricsAnimationStyle.values().toList(),
             valueText = {
                 when (it) {
-                    LyricsAnimationStyle.NONE -> stringResource(R.string.none)
                     LyricsAnimationStyle.VIVIMUSIC_1 -> stringResource(R.string.vivimusic_1)
                     LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
                 }
@@ -1538,7 +1537,6 @@ fun AppearanceSettings(
                     description = {
                         Text(
                             when (lyricsAnimationStyle) {
-                                LyricsAnimationStyle.NONE -> stringResource(R.string.none)
                                 LyricsAnimationStyle.VIVIMUSIC_1 -> stringResource(R.string.vivimusic_1)
                                 LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
                             }
