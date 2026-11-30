@@ -7,6 +7,9 @@ package com.music.vivi.lyrics
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +49,13 @@ object LyricsRomanizationHelper {
 
     private val markerRegex = Regex("\\uE000[^\\uE001]*\\uE001")
     private fun marker(index: Int): String = "\uE000${index.toString().padStart(4, '0')}\uE001"
+
+    private val _hasActiveLocalRomanization = MutableStateFlow(false)
+    val hasActiveLocalRomanization: StateFlow<Boolean> = _hasActiveLocalRomanization.asStateFlow()
+
+    fun setActiveLocalRomanization(active: Boolean) {
+        _hasActiveLocalRomanization.value = active
+    }
 
     private val client by lazy {
         OkHttpClient.Builder()
@@ -350,16 +360,23 @@ object LyricsRomanizationHelper {
         enabledLanguages: Set<String>? = null,
         force: Boolean = false,
     ) = withContext(Dispatchers.IO) {
-        if (lyrics.isEmpty()) return@withContext
+        if (lyrics.isEmpty()) {
+            _hasActiveLocalRomanization.value = false
+            return@withContext
+        }
 
         // Identify non-empty entries and filter out lines that have no non-Latin characters
         val nonBlankEntries = lyrics.filter { it.text.isNotBlank() }
-        if (nonBlankEntries.isEmpty()) return@withContext
+        if (nonBlankEntries.isEmpty()) {
+            _hasActiveLocalRomanization.value = false
+            return@withContext
+        }
 
         // Check if any line has non-Latin text
         val hasAnyNonLatin = nonBlankEntries.any { hasNonLatinLetters(it.text) }
         if (!hasAnyNonLatin) {
             lyrics.forEach { it.romanizedTextFlow.value = null }
+            _hasActiveLocalRomanization.value = false
             return@withContext
         }
 
@@ -373,6 +390,7 @@ object LyricsRomanizationHelper {
             val urEnabled = enabledLanguages == null || "ur" in enabledLanguages
             if (!isEnabled && !arEnabled && !urEnabled) {
                 lyrics.forEach { it.romanizedTextFlow.value = null }
+                _hasActiveLocalRomanization.value = false
                 return@withContext
             }
             nonBlankEntries.forEach { entry ->
@@ -386,6 +404,7 @@ object LyricsRomanizationHelper {
                 entry.romanizedTextFlow.value =
                     processed.takeIf { it.isNotBlank() && it != entry.text && !LyricsUtils.isHindi(it) && !ArabicUrduRomanizer.hasArabicScript(it) }
             }
+            _hasActiveLocalRomanization.value = nonBlankEntries.any { !it.romanizedTextFlow.value.isNullOrBlank() }
             return@withContext
         }
 
@@ -397,6 +416,7 @@ object LyricsRomanizationHelper {
             val hiEnabled = enabledLanguages == null || "hi" in enabledLanguages
             if (!arEnabled && !urEnabled) {
                 lyrics.forEach { it.romanizedTextFlow.value = null }
+                _hasActiveLocalRomanization.value = false
                 return@withContext
             }
             nonBlankEntries.forEach { entry ->
@@ -410,6 +430,7 @@ object LyricsRomanizationHelper {
                 entry.romanizedTextFlow.value =
                     processed.takeIf { it.isNotBlank() && it != entry.text && !ArabicUrduRomanizer.hasArabicScript(it) }
             }
+            _hasActiveLocalRomanization.value = nonBlankEntries.any { !it.romanizedTextFlow.value.isNullOrBlank() }
             return@withContext
         }
 
@@ -437,6 +458,7 @@ object LyricsRomanizationHelper {
             }
             if (matchingLangs.isEmpty()) {
                 lyrics.forEach { it.romanizedTextFlow.value = null }
+                _hasActiveLocalRomanization.value = false
                 return@withContext
             }
             // If only strictly offline languages (Hindi/Arabic/Urdu) are enabled in a mixed-script song, handle offline
@@ -460,6 +482,7 @@ object LyricsRomanizationHelper {
                     entry.romanizedTextFlow.value =
                         processed.takeIf { it.isNotBlank() && it != entry.text }
                 }
+                _hasActiveLocalRomanization.value = nonBlankEntries.any { !it.romanizedTextFlow.value.isNullOrBlank() }
                 return@withContext
             }
         }
@@ -494,6 +517,7 @@ object LyricsRomanizationHelper {
             nonBlankEntries.forEachIndexed { index, entry ->
                 applyLineResult(entry, memCached[index])
             }
+            _hasActiveLocalRomanization.value = nonBlankEntries.any { !it.romanizedTextFlow.value.isNullOrBlank() }
             return@withContext
         }
 
@@ -504,6 +528,7 @@ object LyricsRomanizationHelper {
             nonBlankEntries.forEachIndexed { index, entry ->
                 applyLineResult(entry, diskCached[index])
             }
+            _hasActiveLocalRomanization.value = nonBlankEntries.any { !it.romanizedTextFlow.value.isNullOrBlank() }
             return@withContext
         }
 
@@ -568,5 +593,6 @@ object LyricsRomanizationHelper {
                 writeDiskCache(context.cacheDir, cacheKey, sanitizedResults)
             }
         }
+        _hasActiveLocalRomanization.value = nonBlankEntries.any { !it.romanizedTextFlow.value.isNullOrBlank() }
     }
 }
