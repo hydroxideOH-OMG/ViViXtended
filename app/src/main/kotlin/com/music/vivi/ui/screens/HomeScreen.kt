@@ -1827,7 +1827,7 @@ fun HomeScreen(
                 }
 
                 item(key = "bottom_spacer") {
-                    Spacer(modifier = Modifier.height(30.dp))
+                    Spacer(modifier = Modifier.height(48.dp))
                 }
             }
 
@@ -1870,9 +1870,6 @@ fun HomeScreen(
                         }
                     }
                 },
-                onRecognitionClick = {
-                    navController.navigate("recognition")
-                }
             )
         }
 
