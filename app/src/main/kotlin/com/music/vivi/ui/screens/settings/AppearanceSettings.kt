@@ -483,6 +483,10 @@ fun AppearanceSettings(
                 when (it) {
                     LyricsAnimationStyle.VIVIMUSIC_1 -> stringResource(R.string.vivimusic_1)
                     LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
+                    LyricsAnimationStyle.PIE_BOUNCY -> stringResource(R.string.lyrics_animation_pie_bouncy)
+                    LyricsAnimationStyle.PIE_SWIPE -> stringResource(R.string.lyrics_animation_pie_swipe)
+                    LyricsAnimationStyle.PIE_SIGNATURE -> stringResource(R.string.lyrics_animation_pie_signature)
+                    LyricsAnimationStyle.PIEXPRESSIVE -> stringResource(R.string.lyrics_animation_piexpressive)
                 }
             }
         )
@@ -1539,6 +1543,10 @@ fun AppearanceSettings(
                             when (lyricsAnimationStyle) {
                                 LyricsAnimationStyle.VIVIMUSIC_1 -> stringResource(R.string.vivimusic_1)
                                 LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
+                                LyricsAnimationStyle.PIE_BOUNCY -> stringResource(R.string.lyrics_animation_pie_bouncy)
+                                LyricsAnimationStyle.PIE_SWIPE -> stringResource(R.string.lyrics_animation_pie_swipe)
+                                LyricsAnimationStyle.PIE_SIGNATURE -> stringResource(R.string.lyrics_animation_pie_signature)
+                                LyricsAnimationStyle.PIEXPRESSIVE -> stringResource(R.string.lyrics_animation_piexpressive)
                             }
                         )
                     },

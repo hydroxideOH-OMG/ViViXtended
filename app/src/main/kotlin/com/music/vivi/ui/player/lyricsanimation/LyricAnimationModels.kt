@@ -439,7 +439,7 @@ private fun liftHeight(word: LyricWord): Float {
     return LIFT_FLOOR + (1f - LIFT_FLOOR) * smooth(through)
 }
 
-private fun smooth(fraction: Float): Float = fraction * fraction * (3f - 2f * fraction)
+internal fun smooth(fraction: Float): Float = fraction * fraction * (3f - 2f * fraction)
 
 private fun LyricWord.canGrow(): Boolean {
     val length = text.length
@@ -496,7 +496,7 @@ internal fun String.containsComplexIndicOrSeaScript(): Boolean {
     return false
 }
 
-private fun Char.isBlockScript(): Boolean =
+internal fun Char.isBlockScript(): Boolean =
     this in '一'..'鿿' || this in '぀'..'ゟ' ||
         this in '゠'..'ヿ' || this in '가'..'힯'
 
@@ -513,7 +513,7 @@ private fun Char.isCombiningMark(): Boolean {
         type == Character.ENCLOSING_MARK.toInt()
 }
 
-private fun Char.isJoinedScript(): Boolean =
+internal fun Char.isJoinedScript(): Boolean =
     this in '\u0300'..'\u036F' ||
         this in '\u0590'..'\u08FF' ||
         this in '\u0900'..'\u0FFF' ||
