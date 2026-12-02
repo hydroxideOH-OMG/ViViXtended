@@ -170,6 +170,7 @@ import com.music.vivi.ui.player.lyricsanimation.charHorizontalBounds
 import com.music.vivi.ui.player.lyricsanimation.collectVisualLineWords
 import com.music.vivi.ui.player.lyricsanimation.containsComplexIndicOrSeaScript
 import com.music.vivi.ui.player.lyricsanimation.containsRtlScript
+import com.music.vivi.ui.player.lyricsanimation.isLineRtl
 import com.music.vivi.ui.player.lyricsanimation.pieAnimatesUntilMs
 import com.music.vivi.ui.player.lyricsanimation.pieGlowWords
 import com.music.vivi.ui.player.lyricsanimation.pieRevealedChars
