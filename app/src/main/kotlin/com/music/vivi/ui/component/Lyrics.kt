@@ -196,7 +196,9 @@ import com.music.vivi.R
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.LyricsAnimationStyle
 import com.music.vivi.constants.LyricsAnimationStyleKey
+import com.music.vivi.constants.LyricsBoldKey
 import com.music.vivi.constants.LyricsClickKey
+import com.music.vivi.constants.LyricsPieGlowKey
 import com.music.vivi.constants.LyricsRomanizeAllKey
 import com.music.vivi.constants.LyricsRomanizeArabicKey
 import com.music.vivi.constants.LyricsRomanizeAsMainKey
@@ -314,6 +316,8 @@ fun Lyrics(
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
 
     val lyricsTextPosition by rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
+    val lyricsBold by rememberPreference(LyricsBoldKey, true)
+    val lyricsPieGlow by rememberPreference(LyricsPieGlowKey, true)
     val changeLyrics by rememberPreference(LyricsClickKey, true)
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
@@ -1168,6 +1172,7 @@ fun Lyrics(
                     showRomanized = showRomanized,
                     showTranscribed = hasActiveTranscriptions,
                     showTranslated = hasActiveTranslations,
+                    lyricsBold = lyricsBold,
                     isAutoScrollActive = isAutoScrollEnabled,
                     isSelectionModeActive = isSelectionModeActive,
                     isSelected = isSelected,
@@ -1778,20 +1783,22 @@ fun Lyrics(
                             label = "lyricScale"
                         )
 
+                        val isGlowEnabled = !pieStyleSpec.isPie || lyricsPieGlow
+
                         val glow by animateFloatAsState(
-                            targetValue = if (isActive) pieStyleSpec.primaryGlowAlpha else 0f,
+                            targetValue = if (isActive && isGlowEnabled) pieStyleSpec.primaryGlowAlpha else 0f,
                             animationSpec = tween(durationMillis = if (pieStyleSpec.isPie) 320 else 420),
                             label = "lyricGlow"
                         )
 
                         val secondaryGlow by animateFloatAsState(
-                            targetValue = if (isActive) pieStyleSpec.secondaryGlowAlpha else 0f,
+                            targetValue = if (isActive && isGlowEnabled) pieStyleSpec.secondaryGlowAlpha else 0f,
                             animationSpec = tween(durationMillis = 420),
                             label = "lyricSecondaryGlow"
                         )
 
                         val frontierGlow by animateFloatAsState(
-                            targetValue = if (isActive) pieStyleSpec.frontierGlintAlpha else 0f,
+                            targetValue = if (isActive && isGlowEnabled) pieStyleSpec.frontierGlintAlpha else 0f,
                             animationSpec = tween(durationMillis = 260),
                             label = "lyricFrontierGlow"
                         )
@@ -2080,7 +2087,7 @@ fun Lyrics(
                                     letterSpacing = if (isComplexOrRtlLyric) TextUnit.Unspecified else MaterialTheme.typography.headlineLarge.letterSpacing,
                                     fontStyle = if (isPureBacking) FontStyle.Italic else FontStyle.Normal,
                                     // Avoid synthetic Skia faux-bold on Devanagari/complex scripts to prevent shirorekha join dots
-                                    fontWeight = if (isComplexOrRtlLyric) FontWeight.Bold else FontWeight.ExtraBold,
+                                    fontWeight = if (!lyricsBold) FontWeight.Normal else if (isComplexOrRtlLyric) FontWeight.Bold else FontWeight.ExtraBold,
                                     textAlign = agentTextAlign,
                                     textDirection = lyricTextDirection,
                                     platformStyle = if (isComplexOrRtlLyric) PlatformTextStyle(includeFontPadding = true) else null,
@@ -2354,11 +2361,11 @@ fun Lyrics(
                                     lineHeight = mainLineHeight,
                                     letterSpacing = if (isComplexOrRtlMain) TextUnit.Unspecified else MaterialTheme.typography.headlineLarge.letterSpacing,
                                     fontStyle = if (isPureBacking) FontStyle.Italic else FontStyle.Normal,
-                                    fontWeight = if (isComplexOrRtlMain) FontWeight.Bold else FontWeight.ExtraBold,
+                                    fontWeight = if (!lyricsBold) FontWeight.Normal else if (isComplexOrRtlMain) FontWeight.Bold else FontWeight.ExtraBold,
                                     textAlign = agentTextAlign,
                                     textDirection = lyricTextDirection,
                                     platformStyle = if (isComplexOrRtlMain) PlatformTextStyle(includeFontPadding = true) else null,
-                                    shadow = if (sentenceAlpha > unsungFloor) {
+                                    shadow = if (sentenceAlpha > unsungFloor && (!pieStyleSpec.isPie || lyricsPieGlow)) {
                                         val factor = ((sentenceAlpha - unsungFloor) / (1f - unsungFloor).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                                         Shadow(
                                             color = lineTextColor.copy(alpha = 0.5f * factor),
@@ -2432,7 +2439,7 @@ fun Lyrics(
                                             else -> SUB_LYRIC_LINE_HEIGHT
                                         },
                                         letterSpacing = if (isComplexOrRtlSub) TextUnit.Unspecified else MaterialTheme.typography.bodyLarge.letterSpacing,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = if (lyricsBold) FontWeight.Bold else FontWeight.Normal,
                                         textAlign = agentTextAlign,
                                         textDirection = resolveLyricTextDirection(sub),
                                         platformStyle = if (isComplexOrRtlSub) PlatformTextStyle(includeFontPadding = true) else null,
@@ -2471,7 +2478,7 @@ fun Lyrics(
                                                 else -> SUB_LYRIC_LINE_HEIGHT
                                             },
                                             letterSpacing = if (isComplexOrRtlTranslated) TextUnit.Unspecified else MaterialTheme.typography.bodyLarge.letterSpacing,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = if (lyricsBold) FontWeight.Bold else FontWeight.Normal,
                                             textAlign = agentTextAlign,
                                             textDirection = resolveLyricTextDirection(translated),
                                             platformStyle = if (isComplexOrRtlTranslated) PlatformTextStyle(includeFontPadding = true) else null,
