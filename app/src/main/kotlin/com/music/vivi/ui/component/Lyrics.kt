@@ -157,7 +157,7 @@ import com.music.vivi.ui.player.lyricsanimation.GrowingWord
 import com.music.vivi.ui.player.lyricsanimation.DUET_LANE
 import com.music.vivi.ui.player.lyricsanimation.LyricAlignment
 import com.music.vivi.ui.player.lyricsanimation.MIN_GAP_MS
-import com.music.vivi.ui.player.lyricsanimation.PieWordKinematics
+import com.music.vivi.ui.player.lyricsanimation.PieLineTransformState
 import com.music.vivi.ui.player.lyricsanimation.computeLineAlignments
 import com.music.vivi.ui.player.lyricsanimation.PHASE_AFTER
 import com.music.vivi.ui.player.lyricsanimation.PHASE_BEFORE
@@ -172,6 +172,7 @@ import com.music.vivi.ui.player.lyricsanimation.containsComplexIndicOrSeaScript
 import com.music.vivi.ui.player.lyricsanimation.containsRtlScript
 import com.music.vivi.ui.player.lyricsanimation.isLineRtl
 import com.music.vivi.ui.player.lyricsanimation.pieAnimatesUntilMs
+import com.music.vivi.ui.player.lyricsanimation.pieFrontierBeam
 import com.music.vivi.ui.player.lyricsanimation.pieGlowWords
 import com.music.vivi.ui.player.lyricsanimation.pieRevealedChars
 import com.music.vivi.ui.player.lyricsanimation.pieStyleSpecFor
@@ -1789,6 +1790,12 @@ fun Lyrics(
                             label = "lyricSecondaryGlow"
                         )
 
+                        val frontierGlow by animateFloatAsState(
+                            targetValue = if (isActive) pieStyleSpec.frontierGlintAlpha else 0f,
+                            animationSpec = tween(durationMillis = 260),
+                            label = "lyricFrontierGlow"
+                        )
+
                         val alignEnd = isDuet && lineAlignments.getOrNull(index) == LyricAlignment.End
                         val isGroup = item.agent?.lowercase() in listOf("v1000", "group")
 
@@ -1960,7 +1967,7 @@ fun Lyrics(
                             if (lyricLine.isWordSynced) {
                                 var layout by remember(lyricLine.text) { mutableStateOf<TextLayoutResult?>(null) }
                                 val growth = remember { CharGrowth() }
-                                val pieKinematics = remember { PieWordKinematics() }
+                                val pieLineState = remember { PieLineTransformState() }
                                 val glintLayerPaint = remember { Paint() }
 
                                 val lineAnimatesUntil = remember(lyricLine, pieStyleSpec) {
@@ -2002,8 +2009,8 @@ fun Lyrics(
                                                     positionMs = drawnAt(),
                                                     inset = pieStyleSpec.glowRoomDp.toPx(),
                                                     spec = pieStyleSpec,
-                                                    growth = growth,
-                                                    kinematics = pieKinematics,
+                                                    textAlign = agentTextAlign,
+                                                    state = pieLineState,
                                                 )
                                             } else {
                                                 riseWith(
@@ -2034,6 +2041,7 @@ fun Lyrics(
                                                 feather = isActive,
                                                 wipeFeatherPx = pieStyleSpec.wipeFeatherDp.toPx(),
                                                 maxOverhangPadPx = pieStyleSpec.maxOverhangPadDp.toPx(),
+                                                sweepExponent = pieStyleSpec.sweepExponent,
                                             )
                                         }
                                     }
@@ -2164,18 +2172,22 @@ fun Lyrics(
                                         },
                                     )
 
-                                    // 2a. Secondary wide atmospheric aura (Piexpressive)
+                                    val pieGlowColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
+                                        effectiveColor
+                                    } else {
+                                        Color.White
+                                    }
+
+                                    // 2a. Secondary soft outer white veil (Piexpressive)
                                     if (pieStyleSpec.isPie && secondaryGlow > 0.01f && pieStyleSpec.secondaryGlowRadiusDp > 0.dp) {
                                         Text(
                                             text = styledAnnotatedText,
                                             style = lyricStyle,
-                                            color = effectiveColor,
+                                            color = pieGlowColor,
                                             textAlign = agentTextAlign,
                                             modifier = Modifier
                                                 .graphicsLayer { alpha = secondaryGlow * backingAlpha }
                                                 .blur(pieStyleSpec.secondaryGlowRadiusDp, BlurredEdgeTreatment.Unbounded)
-                                                .then(room)
-                                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                                 .drawWithContent {
                                                     val measured = layout ?: return@drawWithContent
                                                     val pos = drawnAt()
@@ -2185,45 +2197,49 @@ fun Lyrics(
                                                         positionMs = pos,
                                                         inset = pieStyleSpec.glowRoomDp.toPx(),
                                                         spec = pieStyleSpec,
-                                                        revealedChars = lyricLine.pieRevealedChars(pos, pieStyleSpec.sweepExponent),
-                                                        isSecondaryAura = true,
-                                                        growth = growth,
-                                                        kinematics = pieKinematics,
+                                                        textAlign = agentTextAlign,
+                                                        state = pieLineState,
                                                         layerPaint = glintLayerPaint,
                                                     )
-                                                },
+                                                }
+                                                .then(room),
                                         )
                                     }
 
-                                    // 2b. Primary blooming / onset-pop / frontier-glint layer
+                                    // 2b. Primary soft white word glow layer
                                     if (glow > 0.01f) {
                                         Text(
                                             text = styledAnnotatedText,
                                             style = lyricStyle,
-                                            color = effectiveColor,
+                                            color = if (pieStyleSpec.isPie) pieGlowColor else effectiveColor,
                                             textAlign = agentTextAlign,
-                                            modifier = Modifier
-                                                .graphicsLayer { alpha = glow * backingAlpha }
-                                                .blur(pieStyleSpec.primaryGlowRadiusDp, BlurredEdgeTreatment.Unbounded)
-                                                .then(room)
-                                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                                .drawWithContent {
-                                                    val measured = layout ?: return@drawWithContent
-                                                    val pos = drawnAt()
-                                                    if (pieStyleSpec.isPie) {
+                                            modifier = if (pieStyleSpec.isPie) {
+                                                Modifier
+                                                    .graphicsLayer { alpha = glow * backingAlpha }
+                                                    .blur(pieStyleSpec.primaryGlowRadiusDp, BlurredEdgeTreatment.Unbounded)
+                                                    .drawWithContent {
+                                                        val measured = layout ?: return@drawWithContent
+                                                        val pos = drawnAt()
                                                         pieGlowWords(
                                                             layout = measured,
                                                             line = lyricLine,
                                                             positionMs = pos,
                                                             inset = pieStyleSpec.glowRoomDp.toPx(),
                                                             spec = pieStyleSpec,
-                                                            revealedChars = lyricLine.pieRevealedChars(pos, pieStyleSpec.sweepExponent),
-                                                            isSecondaryAura = false,
-                                                            growth = growth,
-                                                            kinematics = pieKinematics,
+                                                            textAlign = agentTextAlign,
+                                                            state = pieLineState,
                                                             layerPaint = glintLayerPaint,
                                                         )
-                                                    } else {
+                                                    }
+                                                    .then(room)
+                                            } else {
+                                                Modifier
+                                                    .graphicsLayer { alpha = glow * backingAlpha }
+                                                    .blur(pieStyleSpec.primaryGlowRadiusDp, BlurredEdgeTreatment.Unbounded)
+                                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                                    .drawWithContent {
+                                                        val measured = layout ?: return@drawWithContent
+                                                        val pos = drawnAt()
                                                         glowGrown(
                                                             layout = measured,
                                                             line = lyricLine,
@@ -2233,7 +2249,37 @@ fun Lyrics(
                                                             growth = growth,
                                                         )
                                                     }
-                                                },
+                                                    .then(room)
+                                            },
+                                        )
+                                    }
+
+                                    // 2c. Dedicated bright moving white light edge (PieSwipe)
+                                    if (pieStyleSpec.isPie && frontierGlow > 0.01f && pieStyleSpec.frontierGlintWidthDp > 0.dp) {
+                                        Text(
+                                            text = styledAnnotatedText,
+                                            style = lyricStyle,
+                                            color = pieGlowColor,
+                                            textAlign = agentTextAlign,
+                                            modifier = Modifier
+                                                .graphicsLayer { alpha = frontierGlow * backingAlpha }
+                                                .blur(pieStyleSpec.frontierGlintBlurDp, BlurredEdgeTreatment.Unbounded)
+                                                .drawWithContent {
+                                                    val measured = layout ?: return@drawWithContent
+                                                    val pos = drawnAt()
+                                                    pieFrontierBeam(
+                                                        layout = measured,
+                                                        line = lyricLine,
+                                                        positionMs = pos,
+                                                        inset = pieStyleSpec.glowRoomDp.toPx(),
+                                                        spec = pieStyleSpec,
+                                                        revealedChars = lyricLine.pieRevealedChars(pos, pieStyleSpec.sweepExponent),
+                                                        textAlign = agentTextAlign,
+                                                        state = pieLineState,
+                                                        layerPaint = glintLayerPaint,
+                                                    )
+                                                }
+                                                .then(room),
                                         )
                                     }
 
@@ -3262,51 +3308,6 @@ private fun ContentDrawScope.growEach(
             }
         }
     }
-}
-
-private fun TextLayoutResult.xOn(offset: Int, visualLine: Int, inset: Float): Float {
-    val lineStart = getLineStart(visualLine)
-    val lineEndVisible = getLineEnd(visualLine, visibleEnd = true)
-    val lineLeft = getLineLeft(visualLine) + inset
-    val lineRight = getLineRight(visualLine) + inset
-    val rtl = isLineRtl(visualLine)
-
-    return when {
-        offset <= lineStart -> if (rtl) lineRight else lineLeft
-        offset >= lineEndVisible -> if (rtl) lineLeft else lineRight
-        else -> (getHorizontalPosition(offset, usePrimaryDirection = true) + inset)
-            .coerceIn(lineLeft, lineRight)
-    }
-}
-
-/**
- * Returns a monotonic horizontal X for [offset] on [visualLine], interpolating smoothly across
- * multi-code-unit grapheme clusters (e.g., Devanagari consonant + matra or Arabic letter + tashkeel)
- * where consecutive UTF-16 offsets otherwise report identical cursor X positions.
- */
-private fun TextLayoutResult.clusterAwareX(offset: Int, visualLine: Int, inset: Float): Float {
-    val lineStart = getLineStart(visualLine)
-    val lineEndVisible = getLineEnd(visualLine, visibleEnd = true)
-    if (offset <= lineStart || offset >= lineEndVisible) {
-        return xOn(offset, visualLine, inset)
-    }
-    val xAt = xOn(offset, visualLine, inset)
-    val xPrev = xOn(offset - 1, visualLine, inset)
-    if (kotlin.math.abs(xAt - xPrev) > 0.25f) {
-        return xAt
-    }
-
-    var clusterStart = offset - 1
-    while (clusterStart > lineStart && kotlin.math.abs(xOn(clusterStart - 1, visualLine, inset) - xAt) <= 0.25f) {
-        clusterStart--
-    }
-    var clusterEnd = offset + 1
-    while (clusterEnd < lineEndVisible && kotlin.math.abs(xOn(clusterEnd, visualLine, inset) - xAt) <= 0.25f) {
-        clusterEnd++
-    }
-    val xEnd = xOn(clusterEnd, visualLine, inset)
-    val frac = (offset - clusterStart).toFloat() / (clusterEnd - clusterStart).coerceAtLeast(1)
-    return xAt + (xEnd - xAt) * frac
 }
 
 private fun ContentDrawScope.sliceRisen(

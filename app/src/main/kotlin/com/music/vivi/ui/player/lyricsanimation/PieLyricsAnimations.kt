@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.vivi.constants.LyricsAnimationStyle
@@ -21,7 +22,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
-import kotlin.math.sin
 
 enum class PieMotionMode {
     VIVI_FLUID,
@@ -29,6 +29,12 @@ enum class PieMotionMode {
     SIGNATURE,
     BOUNCY,
     EXPRESSIVE,
+}
+
+private enum class HorizontalAnchor {
+    LEFT,
+    CENTER,
+    RIGHT,
 }
 
 data class PieStyleSpec(
@@ -51,8 +57,8 @@ data class PieStyleSpec(
     val secondaryGlowRadiusDp: Dp,
     val frontierGlintAlpha: Float,
     val frontierGlintWidthDp: Dp,
+    val frontierGlintBlurDp: Dp,
     val wordMaxScale: Float,
-    val wordHorizontalGlideDp: Float,
     val maxOverhangPadDp: Dp,
     val settleTailMs: Long,
 ) {
@@ -63,9 +69,9 @@ fun pieStyleSpecFor(style: LyricsAnimationStyle): PieStyleSpec = when (style) {
     LyricsAnimationStyle.PIE_SWIPE -> PieStyleSpec(
         style = style,
         motionMode = PieMotionMode.SWIPE,
-        wipeFeatherDp = 14.dp,
+        wipeFeatherDp = 12.dp,
         sweepExponent = 1.0f,
-        unsungAlpha = 0.48f,
+        unsungAlpha = 0.46f,
         activeLineScale = 1.0f,
         inactiveLineScale = 0.985f,
         pressedScale = 0.965f,
@@ -74,22 +80,22 @@ fun pieStyleSpecFor(style: LyricsAnimationStyle): PieStyleSpec = when (style) {
         lineFalloffAlphas = listOf(1f, 0.78f, 0.64f, 0.52f, 0.44f, 0.38f),
         lineFalloffBlurs = listOf(0.dp, 0.8.dp, 1.2.dp, 1.8.dp, 1.8.dp),
         glowRoomDp = 10.dp,
-        primaryGlowAlpha = 0.26f,
-        primaryGlowRadiusDp = 3.dp,
+        primaryGlowAlpha = 0.38f,
+        primaryGlowRadiusDp = 3.5.dp,
         secondaryGlowAlpha = 0f,
         secondaryGlowRadiusDp = 0.dp,
-        frontierGlintAlpha = 0.24f,
-        frontierGlintWidthDp = 16.dp,
+        frontierGlintAlpha = 0.92f,
+        frontierGlintWidthDp = 18.dp,
+        frontierGlintBlurDp = 4.dp,
         wordMaxScale = 1.012f,
-        wordHorizontalGlideDp = 1.5f,
         maxOverhangPadDp = 8.dp,
-        settleTailMs = 320L,
+        settleTailMs = 180L,
     )
 
     LyricsAnimationStyle.PIE_SIGNATURE -> PieStyleSpec(
         style = style,
         motionMode = PieMotionMode.SIGNATURE,
-        wipeFeatherDp = 34.dp,
+        wipeFeatherDp = 32.dp,
         sweepExponent = 1.0f,
         unsungAlpha = 0.42f,
         activeLineScale = 1.0f,
@@ -99,69 +105,69 @@ fun pieStyleSpecFor(style: LyricsAnimationStyle): PieStyleSpec = when (style) {
         staggerSteps = 3,
         lineFalloffAlphas = listOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f),
         lineFalloffBlurs = listOf(0.dp, 1.dp, 1.3.dp, 2.0.dp, 2.6.dp),
-        glowRoomDp = 10.dp,
-        primaryGlowAlpha = 0.60f,
-        primaryGlowRadiusDp = 7.dp,
+        glowRoomDp = 12.dp,
+        primaryGlowAlpha = 0.58f,
+        primaryGlowRadiusDp = 6.dp,
         secondaryGlowAlpha = 0f,
         secondaryGlowRadiusDp = 0.dp,
         frontierGlintAlpha = 0f,
         frontierGlintWidthDp = 0.dp,
-        wordMaxScale = 1.045f,
-        wordHorizontalGlideDp = 0f,
+        frontierGlintBlurDp = 0.dp,
+        wordMaxScale = 1.036f,
         maxOverhangPadDp = 8.dp,
-        settleTailMs = 450L,
+        settleTailMs = 260L,
     )
 
     LyricsAnimationStyle.PIE_BOUNCY -> PieStyleSpec(
         style = style,
         motionMode = PieMotionMode.BOUNCY,
-        wipeFeatherDp = 20.dp,
-        sweepExponent = 0.62f,
+        wipeFeatherDp = 18.dp,
+        sweepExponent = 0.68f,
         unsungAlpha = 0.42f,
         activeLineScale = 1.0f,
-        inactiveLineScale = 0.955f,
-        pressedScale = 0.94f,
+        inactiveLineScale = 0.96f,
+        pressedScale = 0.945f,
         settleMs = 340,
         staggerSteps = 3,
         lineFalloffAlphas = listOf(1f, 0.72f, 0.56f, 0.44f, 0.36f, 0.30f),
         lineFalloffBlurs = listOf(0.dp, 1.dp, 1.2.dp, 1.9.dp, 2.5.dp),
         glowRoomDp = 12.dp,
-        primaryGlowAlpha = 0.72f,
+        primaryGlowAlpha = 0.62f,
         primaryGlowRadiusDp = 5.dp,
         secondaryGlowAlpha = 0f,
         secondaryGlowRadiusDp = 0.dp,
-        frontierGlintAlpha = 0.16f,
-        frontierGlintWidthDp = 14.dp,
-        wordMaxScale = 1.095f,
-        wordHorizontalGlideDp = 0f,
+        frontierGlintAlpha = 0f,
+        frontierGlintWidthDp = 0.dp,
+        frontierGlintBlurDp = 0.dp,
+        wordMaxScale = 1.055f,
         maxOverhangPadDp = 8.dp,
-        settleTailMs = 600L,
+        settleTailMs = 380L,
     )
 
     LyricsAnimationStyle.PIEXPRESSIVE -> PieStyleSpec(
         style = style,
         motionMode = PieMotionMode.EXPRESSIVE,
-        wipeFeatherDp = 40.dp,
-        sweepExponent = 0.88f,
-        unsungAlpha = 0.34f,
-        activeLineScale = 1.02f,
-        inactiveLineScale = 0.93f,
-        pressedScale = 0.92f,
-        settleMs = 460,
+        wipeFeatherDp = 38.dp,
+        sweepExponent = 0.90f,
+        unsungAlpha = 0.36f,
+        activeLineScale = 1.015f,
+        inactiveLineScale = 0.94f,
+        pressedScale = 0.925f,
+        settleMs = 440,
         staggerSteps = 4,
         lineFalloffAlphas = listOf(1f, 0.68f, 0.50f, 0.36f, 0.28f, 0.22f),
         lineFalloffBlurs = listOf(0.dp, 1.5.dp, 2.4.dp, 3.4.dp, 4.2.dp),
         glowRoomDp = 14.dp,
-        primaryGlowAlpha = 0.84f,
+        primaryGlowAlpha = 0.64f,
         primaryGlowRadiusDp = 5.dp,
-        secondaryGlowAlpha = 0.44f,
-        secondaryGlowRadiusDp = 14.dp,
-        frontierGlintAlpha = 0.32f,
-        frontierGlintWidthDp = 24.dp,
-        wordMaxScale = 1.13f,
-        wordHorizontalGlideDp = 0f,
+        secondaryGlowAlpha = 0.34f,
+        secondaryGlowRadiusDp = 11.dp,
+        frontierGlintAlpha = 0f,
+        frontierGlintWidthDp = 0.dp,
+        frontierGlintBlurDp = 0.dp,
+        wordMaxScale = 1.058f,
         maxOverhangPadDp = 8.dp,
-        settleTailMs = 520L,
+        settleTailMs = 300L,
     )
 
     else -> PieStyleSpec(
@@ -184,8 +190,8 @@ fun pieStyleSpecFor(style: LyricsAnimationStyle): PieStyleSpec = when (style) {
         secondaryGlowRadiusDp = 0.dp,
         frontierGlintAlpha = 0f,
         frontierGlintWidthDp = 0.dp,
+        frontierGlintBlurDp = 0.dp,
         wordMaxScale = 1.08f,
-        wordHorizontalGlideDp = 0f,
         maxOverhangPadDp = 8.dp,
         settleTailMs = 700L,
     )
@@ -194,9 +200,36 @@ fun pieStyleSpecFor(style: LyricsAnimationStyle): PieStyleSpec = when (style) {
 class PieWordKinematics {
     var scaleX: Float = 1f
     var scaleY: Float = 1f
-    var shiftX: Float = 0f
     var glowWeight: Float = 0f
     var isActive: Boolean = false
+}
+
+/**
+ * Reusable per-line primitive buffers so 60–120Hz draw-phase neighbor push-apart
+ * and baseline-locked scaling allocate zero arrays per frame.
+ */
+class PieLineTransformState(initialCapacity: Int = 16) {
+    val wordSample = PieWordKinematics()
+    var scaleX = FloatArray(initialCapacity)
+        private set
+    var scaleY = FloatArray(initialCapacity)
+        private set
+    var glowWeight = FloatArray(initialCapacity)
+        private set
+    var deltaW = FloatArray(initialCapacity)
+        private set
+    var pushX = FloatArray(initialCapacity)
+        private set
+
+    fun ensureCapacity(count: Int) {
+        if (count <= scaleX.size) return
+        val newSize = maxOf(count, scaleX.size * 2)
+        scaleX = FloatArray(newSize)
+        scaleY = FloatArray(newSize)
+        glowWeight = FloatArray(newSize)
+        deltaW = FloatArray(newSize)
+        pushX = FloatArray(newSize)
+    }
 }
 
 data class VisualWordSlice(
@@ -214,7 +247,7 @@ fun pieAnimatesUntilMs(line: ViviLyricLine, spec: PieStyleSpec): Long {
     val lastWord = line.words.lastOrNull() ?: return line.endMs
     val tailEnd = maxOf(
         lastWord.endMs + spec.settleTailMs,
-        if (spec.motionMode == PieMotionMode.BOUNCY) lastWord.startMs + 600L else Long.MIN_VALUE,
+        if (spec.motionMode == PieMotionMode.BOUNCY) lastWord.startMs + 480L else Long.MIN_VALUE,
     )
     return maxOf(line.animatesUntilMs, tailEnd)
 }
@@ -266,151 +299,246 @@ fun ViviLyricLine.pieRevealedChars(positionMs: Long, sweepExponent: Float): Floa
 private fun samplePieWordKinematics(
     word: LyricWord,
     positionMs: Long,
-    isRtl: Boolean,
     spec: PieStyleSpec,
-    glidePx: Float,
     out: PieWordKinematics,
 ) {
     if (positionMs < word.startMs) {
         out.scaleX = 1f
         out.scaleY = 1f
-        out.shiftX = 0f
         out.glowWeight = 0f
         out.isActive = false
         return
     }
 
     val durationMs = (word.endMs - word.startMs).coerceAtLeast(120L).toFloat()
+    val wordLen = word.text.length.coerceAtLeast(1)
+    val rawProgress = (word.charsSungAt(positionMs) / wordLen).coerceIn(0f, 1f)
+    val sweepProgress = if (spec.sweepExponent == 1.0f) rawProgress else rawProgress.pow(spec.sweepExponent)
+
     when (spec.motionMode) {
         PieMotionMode.SWIPE -> {
-            val fadeOutMs = 240f
-            if (positionMs > word.endMs + fadeOutMs.toLong()) {
-                out.scaleX = 1f
-                out.scaleY = 1f
-                out.shiftX = 0f
-                out.glowWeight = 0f
-                out.isActive = false
-                return
-            }
-            val progress = ((positionMs - word.startMs) / durationMs).coerceIn(0f, 1f)
-            val attack = smooth((progress / 0.42f).coerceIn(0f, 1f))
-            val release = if (positionMs <= word.endMs) {
-                1f
-            } else {
-                1f - smooth(((positionMs - word.endMs) / fadeOutMs).coerceIn(0f, 1f))
-            }
-            val env = attack * release
-            val dirSign = if (isRtl) -1f else 1f
-            val sustained = ((durationMs - 360f) / 700f).coerceIn(0f, 1f)
-            val scale = 1f + (spec.wordMaxScale - 1f) * sustained * env
-            out.scaleX = scale
-            out.scaleY = scale
-            out.shiftX = dirSign * glidePx * env
-            out.glowWeight = 0.25f * env
-            out.isActive = env > 0.005f
-        }
-
-        PieMotionMode.SIGNATURE -> {
-            val releaseMs = 360f
+            val releaseMs = 180f
             if (positionMs > word.endMs + releaseMs.toLong()) {
                 out.scaleX = 1f
                 out.scaleY = 1f
-                out.shiftX = 0f
                 out.glowWeight = 0f
                 out.isActive = false
                 return
             }
-            val attackMs = minOf(durationMs * 0.45f, 250f).coerceAtLeast(80f)
-            val rise = ((positionMs - word.startMs) / attackMs).coerceIn(0f, 1f)
-            val fall = if (positionMs <= word.endMs) {
+            val release = if (positionMs <= word.endMs) {
                 1f
             } else {
-                (1f - (positionMs - word.endMs) / releaseMs).coerceIn(0f, 1f)
+                1f - smooth(((positionMs - word.endMs) / releaseMs).coerceIn(0f, 1f))
             }
-            val env = smooth(minOf(rise, fall))
-            val heldBoost = ((durationMs - 260f) / 850f).coerceIn(0f, 1f)
-            val scale = 1f + (0.028f + (spec.wordMaxScale - 1.028f) * heldBoost) * env
+            val env = smooth(sweepProgress) * release
+            val scale = 1f + (spec.wordMaxScale - 1f) * env
             out.scaleX = scale
             out.scaleY = scale
-            out.shiftX = 0f
-            out.glowWeight = env * (0.55f + 0.45f * heldBoost)
-            out.isActive = env > 0.005f
+            out.glowWeight = (env * 0.90f).coerceIn(0f, 1f)
+            out.isActive = env > 0.004f
+        }
+
+        PieMotionMode.SIGNATURE -> {
+            val releaseMs = 260f
+            if (positionMs > word.endMs + releaseMs.toLong()) {
+                out.scaleX = 1f
+                out.scaleY = 1f
+                out.glowWeight = 0f
+                out.isActive = false
+                return
+            }
+            val release = if (positionMs <= word.endMs) {
+                1f
+            } else {
+                1f - smooth(((positionMs - word.endMs) / releaseMs).coerceIn(0f, 1f))
+            }
+            val env = smooth(sweepProgress) * release
+            val heldBoost = ((durationMs - 320f) / 900f).coerceIn(0f, 1f)
+            val targetDelta = 0.028f + (spec.wordMaxScale - 1.028f) * heldBoost
+            val scale = 1f + targetDelta * env
+            out.scaleX = scale
+            out.scaleY = scale
+            out.glowWeight = env.coerceIn(0f, 1f)
+            out.isActive = env > 0.004f
         }
 
         PieMotionMode.BOUNCY -> {
             val elapsedMs = (positionMs - word.startMs).toFloat()
-            val springTotalMs = 580f
-            val tailWindowEnd = maxOf(word.startMs + springTotalMs.toLong(), word.endMs + 180L)
+            val springWindowMs = 440f
+            val releaseMs = 200f
+            val tailWindowEnd = maxOf(word.startMs + springWindowMs.toLong(), word.endMs + releaseMs.toLong())
             if (positionMs > tailWindowEnd) {
                 out.scaleX = 1f
                 out.scaleY = 1f
-                out.shiftX = 0f
                 out.glowWeight = 0f
                 out.isActive = false
                 return
             }
-            val attackMs = 55f
-            val attack = smooth((elapsedMs / attackMs).coerceIn(0f, 1f))
-            val u = ((elapsedMs - attackMs) / (springTotalMs - attackMs)).coerceIn(0f, 1f)
-            val decay = exp(-4.6f * u)
-            val osc = cos(2.6f * PI.toFloat() * u)
-            val fadeTail = 1f - smooth(((elapsedMs - 450f) / 130f).coerceIn(0f, 1f))
-            val springVal = attack * decay * osc * fadeTail
+            val rampMs = minOf(durationMs * 0.38f, 140f).coerceAtLeast(65f)
+            val attack = smooth((elapsedMs / rampMs).coerceIn(0f, 1f))
+            val u = ((elapsedMs - rampMs) / (springWindowMs - rampMs)).coerceIn(0f, 1f)
+            val fadeTail = 1f - smooth(((u - 0.70f) / 0.30f).coerceIn(0f, 1f))
+            val springVal = (attack * exp(-5.0f * u) * cos(2.2f * PI.toFloat() * u) * fadeTail)
+                .coerceAtLeast(-0.08f)
+
+            val release = if (positionMs <= word.endMs) {
+                1f
+            } else {
+                1f - smooth(((positionMs - word.endMs) / releaseMs).coerceIn(0f, 1f))
+            }
+            val sustain = if (durationMs > 340f) 0.28f * smooth(sweepProgress) * release else 0f
+            val combined = if (springVal >= 0f) {
+                maxOf(springVal, sustain)
+            } else {
+                springVal * (1f - sustain) + sustain
+            }
 
             val peakDeltaY = spec.wordMaxScale - 1f
-            val peakDeltaX = peakDeltaY * 0.82f
-            out.scaleY = 1f + peakDeltaY * springVal
-            out.scaleX = 1f + peakDeltaX * springVal
-            out.shiftX = 0f
+            val peakDeltaX = 0.045f
+            out.scaleY = 1f + peakDeltaY * combined
+            out.scaleX = 1f + peakDeltaX * combined
 
-            // Lively onset flash that peaks sharply at beat hit and tapers cleanly
-            val glowDecay = attack * exp(-3.6f * u) * fadeTail
-            val holdGlow = if (positionMs <= word.endMs && durationMs > 400f) {
-                val sustain = smooth(((positionMs - word.startMs) / 180f).coerceIn(0f, 1f))
-                val endFade = if (positionMs <= word.endMs) 1f else (1f - (positionMs - word.endMs) / 180f).coerceIn(0f, 1f)
-                0.30f * sustain * endFade
-            } else {
-                0f
-            }
-            out.glowWeight = maxOf(glowDecay, holdGlow).coerceIn(0f, 1f)
-            out.isActive = abs(springVal) > 0.004f || out.glowWeight > 0.005f
+            val glowPulse = (attack * exp(-3.4f * u) * fadeTail).coerceIn(0f, 1f)
+            val holdGlow = (0.55f * smooth(sweepProgress) * release).coerceIn(0f, 1f)
+            out.glowWeight = maxOf(glowPulse, holdGlow).coerceIn(0f, 1f)
+            out.isActive = abs(combined) > 0.004f || out.glowWeight > 0.004f
         }
 
         PieMotionMode.EXPRESSIVE -> {
-            val releaseMs = 460f
+            val releaseMs = 300f
             if (positionMs > word.endMs + releaseMs.toLong()) {
                 out.scaleX = 1f
                 out.scaleY = 1f
-                out.shiftX = 0f
                 out.glowWeight = 0f
                 out.isActive = false
                 return
             }
-            val attackMs = minOf(durationMs * 0.48f, 280f).coerceAtLeast(90f)
-            val rise = ((positionMs - word.startMs) / attackMs).coerceIn(0f, 1f)
-            val fall = if (positionMs <= word.endMs) {
+            val release = if (positionMs <= word.endMs) {
                 1f
             } else {
-                (1f - (positionMs - word.endMs) / releaseMs).coerceIn(0f, 1f)
+                1f - smooth(((positionMs - word.endMs) / releaseMs).coerceIn(0f, 1f))
             }
-            val env = smooth(minOf(rise, fall))
-            val heldBoost = ((durationMs - 220f) / 900f).coerceIn(0f, 1f)
-            val scale = 1f + (0.075f + (spec.wordMaxScale - 1.075f) * heldBoost) * env
+            val env = smooth(sweepProgress) * release
+            val heldBoost = ((durationMs - 260f) / 850f).coerceIn(0f, 1f)
+            val targetDelta = 0.042f + (spec.wordMaxScale - 1.042f) * heldBoost
+            val scale = 1f + targetDelta * env
             out.scaleX = scale
             out.scaleY = scale
-            out.shiftX = 0f
-            out.glowWeight = env * (0.65f + 0.35f * heldBoost)
-            out.isActive = env > 0.005f
+            out.glowWeight = env.coerceIn(0f, 1f)
+            out.isActive = env > 0.004f
         }
 
         PieMotionMode.VIVI_FLUID -> {
             out.scaleX = 1f
             out.scaleY = 1f
-            out.shiftX = 0f
             out.glowWeight = 0f
             out.isActive = false
         }
     }
+}
+
+private fun resolveHorizontalAnchor(
+    textAlign: TextAlign,
+    lineIsRtl: Boolean,
+): HorizontalAnchor = when (textAlign) {
+    TextAlign.Center -> HorizontalAnchor.CENTER
+    TextAlign.Right, TextAlign.End -> HorizontalAnchor.RIGHT
+    TextAlign.Left, TextAlign.Start -> HorizontalAnchor.LEFT
+    else -> if (lineIsRtl) HorizontalAnchor.RIGHT else HorizontalAnchor.LEFT
+}
+
+private fun computeVisualLineTransforms(
+    layout: TextLayoutResult,
+    line: ViviLyricLine,
+    visualLine: Int,
+    visualWords: List<VisualWordSlice>,
+    positionMs: Long,
+    inset: Float,
+    outerLeft: Float,
+    outerRight: Float,
+    spec: PieStyleSpec,
+    textAlign: TextAlign,
+    state: PieLineTransformState,
+): Boolean {
+    val count = visualWords.size
+    if (count == 0) return false
+    state.ensureCapacity(count)
+
+    val sample = state.wordSample
+    var totalDelta = 0f
+    var anyActive = false
+
+    for (i in 0 until count) {
+        val vw = visualWords[i]
+        val word = line.words.getOrNull(vw.wordIndex)
+        if (word != null) {
+            samplePieWordKinematics(word, positionMs, spec, sample)
+            state.scaleX[i] = sample.scaleX
+            state.scaleY[i] = sample.scaleY
+            state.glowWeight[i] = sample.glowWeight
+            val wordW = (vw.right - vw.left).coerceAtLeast(1f)
+            val dw = wordW * (sample.scaleX - 1f).coerceAtLeast(0f)
+            state.deltaW[i] = dw
+            totalDelta += dw
+            if (sample.isActive || sample.scaleX != 1f || sample.scaleY != 1f) {
+                anyActive = true
+            }
+        } else {
+            state.scaleX[i] = 1f
+            state.scaleY[i] = 1f
+            state.glowWeight[i] = 0f
+            state.deltaW[i] = 0f
+        }
+    }
+
+    if (!anyActive && totalDelta <= 0.001f) {
+        for (i in 0 until count) {
+            state.pushX[i] = 0f
+        }
+        return false
+    }
+
+    val lineLeft = layout.getLineLeft(visualLine) + inset
+    val lineRight = layout.getLineRight(visualLine) + inset
+    val availLeft = (lineLeft - outerLeft - 1f).coerceAtLeast(0f)
+    val availRight = (outerRight - lineRight - 1f).coerceAtLeast(0f)
+    val anchor = resolveHorizontalAnchor(textAlign, layout.isLineRtl(visualLine))
+    val maxRoom = when (anchor) {
+        HorizontalAnchor.LEFT -> availRight
+        HorizontalAnchor.RIGHT -> availLeft
+        HorizontalAnchor.CENTER -> minOf(availLeft, availRight) * 2f
+    }
+
+    if (totalDelta > maxRoom && totalDelta > 0.01f) {
+        val fitRatio = (maxRoom / totalDelta).coerceIn(0f, 1f)
+        totalDelta = 0f
+        for (i in 0 until count) {
+            val sx = 1f + (state.scaleX[i] - 1f) * fitRatio
+            val sy = 1f + (state.scaleY[i] - 1f) * fitRatio
+            state.scaleX[i] = sx
+            state.scaleY[i] = sy
+            val wordW = (visualWords[i].right - visualWords[i].left).coerceAtLeast(1f)
+            val dw = wordW * (sx - 1f).coerceAtLeast(0f)
+            state.deltaW[i] = dw
+            totalDelta += dw
+        }
+    }
+
+    var acc = 0f
+    for (i in 0 until count) {
+        state.pushX[i] = acc
+        acc += state.deltaW[i]
+    }
+    val lineShift = when (anchor) {
+        HorizontalAnchor.LEFT -> 0f
+        HorizontalAnchor.CENTER -> -acc * 0.5f
+        HorizontalAnchor.RIGHT -> -acc
+    }
+    for (i in 0 until count) {
+        state.pushX[i] += lineShift
+    }
+
+    return true
 }
 
 private fun ViviLyricLine.isPieAnimating(positionMs: Long, spec: PieStyleSpec): Boolean {
@@ -420,8 +548,9 @@ private fun ViviLyricLine.isPieAnimating(positionMs: Long, spec: PieStyleSpec): 
 }
 
 /**
- * Baseline-locked word transform pass for Pie styles (PieSwipe, PieSignature, PieBouncy, Piexpressive).
- * Zero vertical rise (`dy = 0`): all words stay cleanly level on their horizontal baseline.
+ * Baseline-locked, neighbor-push-apart word transform pass shared by all four Pie styles.
+ * Clips each word strictly in source coordinates inside its transform so letters never collide,
+ * bleed into neighbors, or dip below the baseline on either Latin or Hindi/Devanagari lyrics.
  */
 fun ContentDrawScope.pieTransformWords(
     layout: TextLayoutResult,
@@ -429,20 +558,16 @@ fun ContentDrawScope.pieTransformWords(
     positionMs: Long,
     inset: Float,
     spec: PieStyleSpec,
-    growth: CharGrowth,
-    kinematics: PieWordKinematics,
+    textAlign: TextAlign,
+    state: PieLineTransformState,
 ) {
     if (!line.isPieAnimating(positionMs, spec)) {
         drawContent()
         return
     }
-    val em = layout.layoutInput.style.fontSize.toPx()
-    val glidePx = spec.wordHorizontalGlideDp.dp.toPx()
     val outerLeft = 0f
     val outerRight = size.width
     val maxOverhangPad = spec.maxOverhangPadDp.toPx()
-    val allowCharGrow = spec.motionMode == PieMotionMode.SIGNATURE || spec.motionMode == PieMotionMode.EXPRESSIVE
-    val growBoost = if (spec.motionMode == PieMotionMode.EXPRESSIVE) 1.28f else 0.72f
 
     for (visualLine in 0 until layout.lineCount) {
         val lineStart = layout.getLineStart(visualLine)
@@ -450,9 +575,9 @@ fun ContentDrawScope.pieTransformWords(
         if (lineStart >= lineEnd) continue
         val top = layout.getLineTop(visualLine) + inset
         val bottom = layout.getLineBottom(visualLine) + inset
-        val baseClipTop = if (visualLine == 0) 0f else top
-        val baseClipBottom = if (visualLine == layout.lineCount - 1) size.height else bottom
-        val midY = (top + bottom) / 2f
+        val srcClipTop = if (visualLine == 0) 0f else top
+        val srcClipBottom = if (visualLine == layout.lineCount - 1) size.height else bottom
+        val baselineY = layout.multiParagraph.getLineBaseline(visualLine) + inset
 
         val visualWords = layout.collectVisualLineWords(
             line = line,
@@ -462,123 +587,86 @@ fun ContentDrawScope.pieTransformWords(
             outerRight = outerRight,
             maxOverhangPad = maxOverhangPad,
         )
-
-        var xCursor = outerLeft
-        for (vw in visualWords) {
-            val word = line.words.getOrNull(vw.wordIndex) ?: continue
-            val held = if (allowCharGrow) {
-                line.growingAt(vw.wordIndex)?.takeIf { positionMs in it.startMs..it.restsAtMs }
-            } else {
-                null
+        if (visualWords.isEmpty()) {
+            clipRect(left = outerLeft, top = srcClipTop, right = outerRight, bottom = srcClipBottom) {
+                this@pieTransformWords.drawContent()
             }
-            samplePieWordKinematics(
-                word = word,
-                positionMs = positionMs,
-                isRtl = vw.isRtl,
-                spec = spec,
-                glidePx = glidePx,
-                out = kinematics,
-            )
-            if (held == null && !kinematics.isActive) continue
+            continue
+        }
 
-            val sliceLeft = maxOf(xCursor, vw.sliceLeft)
-            val sliceRight = vw.sliceRight
-            if (sliceRight <= sliceLeft) continue
+        val hasTransform = computeVisualLineTransforms(
+            layout = layout,
+            line = line,
+            visualLine = visualLine,
+            visualWords = visualWords,
+            positionMs = positionMs,
+            inset = inset,
+            outerLeft = outerLeft,
+            outerRight = outerRight,
+            spec = spec,
+            textAlign = textAlign,
+            state = state,
+        )
+        if (!hasTransform) {
+            clipRect(left = outerLeft, top = srcClipTop, right = outerRight, bottom = srcClipBottom) {
+                this@pieTransformWords.drawContent()
+            }
+            continue
+        }
 
-            if (sliceLeft > xCursor) {
-                clipRect(left = xCursor, top = baseClipTop, right = sliceLeft, bottom = baseClipBottom) {
+        val count = visualWords.size
+        val firstSliceLeft = visualWords[0].sliceLeft
+        if (firstSliceLeft > outerLeft) {
+            translate(left = state.pushX[0], top = 0f) {
+                clipRect(left = outerLeft, top = srcClipTop, right = firstSliceLeft, bottom = srcClipBottom) {
                     this@pieTransformWords.drawContent()
                 }
             }
+        }
 
-            if (held != null) {
-                pieGrowEachBaselineLocked(
-                    layout = layout,
-                    word = held,
-                    line = line,
-                    positionMs = positionMs,
-                    visualLine = visualLine,
-                    start = vw.start,
-                    end = vw.end,
-                    top = top,
-                    bottom = bottom,
-                    inset = inset,
-                    em = em,
-                    scaleBoost = growBoost,
-                    growth = growth,
-                )
-            } else {
-                val dx = kinematics.shiftX
-                val sx = kinematics.scaleX
-                val sy = kinematics.scaleY
-                val wordW = (vw.right - vw.left).coerceAtLeast(1f)
-                val overhangX = (wordW * (sx - 1f) / 2f).coerceAtLeast(0f)
-                val overhangY = ((bottom - top) * (sy - 1f) / 2f).coerceAtLeast(0f)
-                val cLeft = minOf(sliceLeft, vw.left - overhangX + dx).coerceAtLeast(outerLeft)
-                val cRight = maxOf(sliceRight, vw.right + overhangX + dx).coerceAtMost(outerRight)
-                val cTop = if (visualLine == 0) 0f else (top - overhangY)
-                val cBottom = if (visualLine == layout.lineCount - 1) size.height else (bottom + overhangY)
+        var prevSliceRight = firstSliceLeft
+        for (i in 0 until count) {
+            val vw = visualWords[i]
+            val push = state.pushX[i]
+            if (i > 0 && vw.sliceLeft > prevSliceRight) {
+                translate(left = push, top = 0f) {
+                    clipRect(left = prevSliceRight, top = srcClipTop, right = vw.sliceLeft, bottom = srcClipBottom) {
+                        this@pieTransformWords.drawContent()
+                    }
+                }
+            }
 
-                if (cRight > cLeft && cBottom > cTop) {
-                    clipRect(left = cLeft, top = cTop, right = cRight, bottom = cBottom) {
-                        translate(left = dx, top = 0f) {
-                            scale(
-                                scaleX = sx,
-                                scaleY = sy,
-                                pivot = Offset((vw.left + vw.right) / 2f, midY),
-                            ) {
+            val sLeft = if (i == 0) vw.sliceLeft else maxOf(vw.sliceLeft, prevSliceRight)
+            val sRight = vw.sliceRight
+            if (sRight > sLeft) {
+                val sx = state.scaleX[i]
+                val sy = state.scaleY[i]
+                translate(left = push, top = 0f) {
+                    if (abs(sx - 1f) > 0.0005f || abs(sy - 1f) > 0.0005f) {
+                        scale(
+                            scaleX = sx,
+                            scaleY = sy,
+                            pivot = Offset(vw.left, baselineY),
+                        ) {
+                            clipRect(left = sLeft, top = srcClipTop, right = sRight, bottom = srcClipBottom) {
                                 this@pieTransformWords.drawContent()
                             }
+                        }
+                    } else {
+                        clipRect(left = sLeft, top = srcClipTop, right = sRight, bottom = srcClipBottom) {
+                            this@pieTransformWords.drawContent()
                         }
                     }
                 }
             }
-            xCursor = sliceRight
+            prevSliceRight = maxOf(prevSliceRight, sRight)
         }
 
-        if (xCursor < outerRight) {
-            clipRect(left = xCursor, top = baseClipTop, right = outerRight, bottom = baseClipBottom) {
-                this@pieTransformWords.drawContent()
-            }
-        }
-    }
-}
-
-private fun ContentDrawScope.pieGrowEachBaselineLocked(
-    layout: TextLayoutResult,
-    word: GrowingWord,
-    line: ViviLyricLine,
-    positionMs: Long,
-    visualLine: Int,
-    start: Int,
-    end: Int,
-    top: Float,
-    bottom: Float,
-    inset: Float,
-    em: Float,
-    scaleBoost: Float,
-    growth: CharGrowth,
-) {
-    val first = line.wordSpans.getOrNull(word.index)?.first ?: 0
-    val middle = (top + bottom) / 2f
-    for (char in start until end) {
-        word.sampleInto(char - first, positionMs, growth)
-        val (from, to) = layout.charHorizontalBounds(char, visualLine, inset) ?: continue
-        val effectiveScale = 1f + (growth.scale - 1f) * scaleBoost
-        val dx = growth.shift * em * scaleBoost
-        val overhang = ((to - from) * (effectiveScale - 1f) / 2f).coerceAtLeast(0f)
-        val halfVerticalExtra = ((bottom - top) * (effectiveScale - 1f) / 2f).coerceAtLeast(0f)
-        val clipTop = if (visualLine == 0) 0f else (top - halfVerticalExtra)
-        val clipBottom = if (visualLine == layout.lineCount - 1) size.height else (bottom + halfVerticalExtra)
-        clipRect(
-            left = from - overhang + dx,
-            top = clipTop,
-            right = to + overhang + dx,
-            bottom = clipBottom,
-        ) {
-            translate(left = dx, top = 0f) {
-                scale(effectiveScale, effectiveScale, Offset((from + to) / 2f, middle)) {
-                    this@pieGrowEachBaselineLocked.drawContent()
+        if (prevSliceRight < outerRight) {
+            val trailingPush = state.pushX[count - 1] + state.deltaW[count - 1]
+            translate(left = trailingPush, top = 0f) {
+                clipRect(left = prevSliceRight, top = srcClipTop, right = outerRight, bottom = srcClipBottom) {
+                    this@pieTransformWords.drawContent()
                 }
             }
         }
@@ -586,8 +674,9 @@ private fun ContentDrawScope.pieGrowEachBaselineLocked(
 }
 
 /**
- * Style-specific glow, onset-pop, frontier-glint, and atmospheric-aura pass for Pie styles.
- * Never splits Indic/Hindi/joined words into per-character slices; baseline stays strictly level.
+ * Normalized soft white glow pass pixel-locked to [pieTransformWords].
+ * Each glowing word composites via an isolated [saveLayer] alpha so adjacent words never
+ * dim each other and Devanagari shirorekhas stay flat without overlap dots.
  */
 fun ContentDrawScope.pieGlowWords(
     layout: TextLayoutResult,
@@ -595,29 +684,24 @@ fun ContentDrawScope.pieGlowWords(
     positionMs: Long,
     inset: Float,
     spec: PieStyleSpec,
-    revealedChars: Float,
-    isSecondaryAura: Boolean,
-    growth: CharGrowth,
-    kinematics: PieWordKinematics,
+    textAlign: TextAlign,
+    state: PieLineTransformState,
     layerPaint: Paint,
 ) {
     if (!line.isPieAnimating(positionMs, spec)) return
     val outerLeft = 0f
     val outerRight = size.width
-    val glidePx = spec.wordHorizontalGlideDp.dp.toPx()
     val maxOverhangPad = spec.maxOverhangPadDp.toPx()
-    val em = layout.layoutInput.style.fontSize.toPx()
-    val allowCharGrow = !isSecondaryAura &&
-        (spec.motionMode == PieMotionMode.SIGNATURE || spec.motionMode == PieMotionMode.EXPRESSIVE)
-    val growBoost = if (spec.motionMode == PieMotionMode.EXPRESSIVE) 1.28f else 0.72f
 
-    // 1. Word-driven bloom / onset-pop / atmospheric aura
     for (visualLine in 0 until layout.lineCount) {
         val lineStart = layout.getLineStart(visualLine)
         val lineEnd = layout.getLineEnd(visualLine, visibleEnd = true)
         if (lineStart >= lineEnd) continue
         val top = layout.getLineTop(visualLine) + inset
         val bottom = layout.getLineBottom(visualLine) + inset
+        val srcClipTop = if (visualLine == 0) 0f else top
+        val srcClipBottom = if (visualLine == layout.lineCount - 1) size.height else bottom
+        val baselineY = layout.multiParagraph.getLineBaseline(visualLine) + inset
 
         val visualWords = layout.collectVisualLineWords(
             line = line,
@@ -627,137 +711,229 @@ fun ContentDrawScope.pieGlowWords(
             outerRight = outerRight,
             maxOverhangPad = maxOverhangPad,
         )
+        if (visualWords.isEmpty()) continue
 
-        for (vw in visualWords) {
-            val word = line.words.getOrNull(vw.wordIndex) ?: continue
-            val held = if (allowCharGrow) {
-                line.growingAt(vw.wordIndex)?.takeIf { positionMs in it.startMs..it.restsAtMs }
-            } else {
-                null
-            }
-            if (held != null) {
-                val first = line.wordSpans.getOrNull(held.index)?.first ?: 0
-                val midY = (top + bottom) / 2f
-                for (char in vw.start until vw.end) {
-                    held.sampleInto(char - first, positionMs, growth)
-                    if (growth.bloom <= 0.01f) continue
-                    val (from, to) = layout.charHorizontalBounds(char, visualLine, inset) ?: continue
-                    val effectiveScale = 1f + (growth.scale - 1f) * growBoost
-                    val dx = growth.shift * em * growBoost
-                    val overhang = ((to - from) * (effectiveScale - 1f) / 2f).coerceAtLeast(0f)
-                    val halfVerticalExtra = ((bottom - top) * (effectiveScale - 1f) / 2f).coerceAtLeast(0f)
-                    val clipTop = if (visualLine == 0) 0f else (top - halfVerticalExtra)
-                    val clipBottom = if (visualLine == layout.lineCount - 1) size.height else (bottom + halfVerticalExtra)
-                    clipRect(
-                        left = from - overhang + dx,
-                        top = clipTop,
-                        right = to + overhang + dx,
-                        bottom = clipBottom,
-                    ) {
-                        translate(left = dx, top = 0f) {
-                            scale(effectiveScale, effectiveScale, Offset((from + to) / 2f, midY)) {
+        val hasTransform = computeVisualLineTransforms(
+            layout = layout,
+            line = line,
+            visualLine = visualLine,
+            visualWords = visualWords,
+            positionMs = positionMs,
+            inset = inset,
+            outerLeft = outerLeft,
+            outerRight = outerRight,
+            spec = spec,
+            textAlign = textAlign,
+            state = state,
+        )
+        if (!hasTransform) continue
+
+        var prevSliceRight = visualWords[0].sliceLeft
+        for (i in visualWords.indices) {
+            val vw = visualWords[i]
+            val sLeft = if (i == 0) vw.sliceLeft else maxOf(vw.sliceLeft, prevSliceRight)
+            val sRight = vw.sliceRight
+            prevSliceRight = maxOf(prevSliceRight, sRight)
+
+            val bloomAlpha = state.glowWeight[i].coerceIn(0f, 1f)
+            if (bloomAlpha <= 0.01f || sRight <= sLeft) continue
+
+            val push = state.pushX[i]
+            val sx = state.scaleX[i]
+            val sy = state.scaleY[i]
+
+            val destLeft = (push + vw.left + (sLeft - vw.left) * sx - 2f).coerceIn(0f, size.width)
+            val destRight = (push + vw.left + (sRight - vw.left) * sx + 2f).coerceIn(0f, size.width)
+            val destTop = (baselineY + (srcClipTop - baselineY) * sy - 2f).coerceIn(0f, size.height)
+            val destBottom = (baselineY + (srcClipBottom - baselineY) * sy + 2f).coerceIn(0f, size.height)
+            if (destRight <= destLeft || destBottom <= destTop) continue
+
+            layerPaint.alpha = bloomAlpha
+            val canvas = drawContext.canvas
+            canvas.saveLayer(Rect(destLeft, destTop, destRight, destBottom), layerPaint)
+            try {
+                translate(left = push, top = 0f) {
+                    if (abs(sx - 1f) > 0.0005f || abs(sy - 1f) > 0.0005f) {
+                        scale(
+                            scaleX = sx,
+                            scaleY = sy,
+                            pivot = Offset(vw.left, baselineY),
+                        ) {
+                            clipRect(left = sLeft, top = srcClipTop, right = sRight, bottom = srcClipBottom) {
                                 this@pieGlowWords.drawContent()
                             }
                         }
-                        drawRect(
-                            color = Color.White.copy(alpha = growth.bloom.coerceIn(0f, 1f)),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
-                }
-                continue
-            }
-
-            samplePieWordKinematics(
-                word = word,
-                positionMs = positionMs,
-                isRtl = vw.isRtl,
-                spec = spec,
-                glidePx = glidePx,
-                out = kinematics,
-            )
-            val bloomAlpha = if (isSecondaryAura) {
-                (kinematics.glowWeight * 0.95f).coerceIn(0f, 1f)
-            } else {
-                kinematics.glowWeight.coerceIn(0f, 1f)
-            }
-            if (bloomAlpha <= 0.01f) continue
-
-            val dx = kinematics.shiftX
-            val sx = kinematics.scaleX
-            val sy = kinematics.scaleY
-            val wordW = (vw.right - vw.left).coerceAtLeast(1f)
-            val overhangX = (wordW * (sx - 1f) / 2f).coerceAtLeast(0f)
-            val overhangY = ((bottom - top) * (sy - 1f) / 2f).coerceAtLeast(0f)
-            val cLeft = minOf(vw.sliceLeft, vw.left - overhangX + dx).coerceAtLeast(outerLeft)
-            val cRight = maxOf(vw.sliceRight, vw.right + overhangX + dx).coerceAtMost(outerRight)
-            val cTop = if (visualLine == 0) 0f else (top - overhangY)
-            val cBottom = if (visualLine == layout.lineCount - 1) size.height else (bottom + overhangY)
-            val midY = (top + bottom) / 2f
-
-            if (cRight > cLeft && cBottom > cTop) {
-                clipRect(left = cLeft, top = cTop, right = cRight, bottom = cBottom) {
-                    translate(left = dx, top = 0f) {
-                        scale(sx, sy, Offset((vw.left + vw.right) / 2f, midY)) {
+                    } else {
+                        clipRect(left = sLeft, top = srcClipTop, right = sRight, bottom = srcClipBottom) {
                             this@pieGlowWords.drawContent()
                         }
                     }
-                    drawRect(
-                        color = Color.White.copy(alpha = bloomAlpha),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            }
-        }
-    }
-
-    // 2. Leading-edge frontier glint (PieSwipe surgical glint & Piexpressive luminous crest)
-    val glintAlpha = spec.frontierGlintAlpha
-    val textLen = layout.layoutInput.text.length
-    if (!isSecondaryAura && glintAlpha > 0.01f && revealedChars > 0f && revealedChars < textLen) {
-        val glintWidthPx = spec.frontierGlintWidthDp.toPx()
-        val halfGlint = glintWidthPx * 0.5f
-        for (visualLine in 0 until layout.lineCount) {
-            val lineStart = layout.getLineStart(visualLine)
-            val lineEndVisible = layout.getLineEnd(visualLine, visibleEnd = true)
-            if (lineStart >= lineEndVisible) continue
-            if (revealedChars < lineStart || revealedChars >= lineEndVisible) continue
-            if (layout.isLineMixedBidi(visualLine)) continue
-
-            val lineLeft = layout.getLineLeft(visualLine) + inset
-            val lineRight = layout.getLineRight(visualLine) + inset
-            val charPos = (horizontalAt(layout, revealedChars, visualLine, line.sweepSpans) + inset)
-                .coerceIn(lineLeft, lineRight)
-            val clipTop = if (visualLine == 0) 0f else (layout.getLineTop(visualLine) + inset)
-            val clipBottom = if (visualLine == layout.lineCount - 1) size.height else (layout.getLineBottom(visualLine) + inset)
-            val gLeft = (charPos - halfGlint).coerceAtLeast(outerLeft)
-            val gRight = (charPos + halfGlint).coerceAtMost(outerRight)
-            if (gRight <= gLeft + 1f) continue
-
-            val bounds = Rect(gLeft, clipTop, gRight, clipBottom)
-            val canvas = drawContext.canvas
-            canvas.saveLayer(bounds, layerPaint)
-            try {
-                clipRect(left = gLeft, top = clipTop, right = gRight, bottom = clipBottom) {
-                    this@pieGlowWords.drawContent()
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Transparent,
-                            0.5f to Color.White.copy(
-                                alpha = (glintAlpha / spec.primaryGlowAlpha.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
-                            ),
-                            1f to Color.Transparent,
-                            startX = gLeft,
-                            endX = gRight,
-                        ),
-                        topLeft = Offset(gLeft, clipTop),
-                        size = Size(gRight - gLeft, clipBottom - clipTop),
-                        blendMode = BlendMode.DstIn,
-                    )
                 }
             } finally {
                 canvas.restore()
+                layerPaint.alpha = 1f
             }
+        }
+    }
+}
+
+/**
+ * Dedicated bright moving white light-edge pass for PieSwipe, gliding crisply along
+ * the active sweep frontier and pixel-locked to [pieTransformWords].
+ */
+fun ContentDrawScope.pieFrontierBeam(
+    layout: TextLayoutResult,
+    line: ViviLyricLine,
+    positionMs: Long,
+    inset: Float,
+    spec: PieStyleSpec,
+    revealedChars: Float,
+    textAlign: TextAlign,
+    state: PieLineTransformState,
+    layerPaint: Paint,
+) {
+    if (spec.frontierGlintAlpha <= 0.01f) return
+    val textLen = layout.layoutInput.text.length
+    if (revealedChars <= 0f || revealedChars >= textLen) return
+
+    val outerLeft = 0f
+    val outerRight = size.width
+    val maxOverhangPad = spec.maxOverhangPadDp.toPx()
+    val halfBeam = spec.frontierGlintWidthDp.toPx() * 0.5f
+
+    for (visualLine in 0 until layout.lineCount) {
+        val lineStart = layout.getLineStart(visualLine)
+        val lineEndVisible = layout.getLineEnd(visualLine, visibleEnd = true)
+        if (lineStart >= lineEndVisible) continue
+        if (revealedChars < lineStart || revealedChars >= lineEndVisible) continue
+
+        val top = layout.getLineTop(visualLine) + inset
+        val bottom = layout.getLineBottom(visualLine) + inset
+        val srcClipTop = if (visualLine == 0) 0f else top
+        val srcClipBottom = if (visualLine == layout.lineCount - 1) size.height else bottom
+        val baselineY = layout.multiParagraph.getLineBaseline(visualLine) + inset
+
+        val visualWords = layout.collectVisualLineWords(
+            line = line,
+            visualLine = visualLine,
+            inset = inset,
+            outerLeft = outerLeft,
+            outerRight = outerRight,
+            maxOverhangPad = maxOverhangPad,
+        )
+        if (visualWords.isEmpty()) continue
+
+        val hasTransform = computeVisualLineTransforms(
+            layout = layout,
+            line = line,
+            visualLine = visualLine,
+            visualWords = visualWords,
+            positionMs = positionMs,
+            inset = inset,
+            outerLeft = outerLeft,
+            outerRight = outerRight,
+            spec = spec,
+            textAlign = textAlign,
+            state = state,
+        )
+
+        val rawCharPos = if (layout.isLineMixedBidi(visualLine)) {
+            val activeVw = visualWords.firstOrNull { vw ->
+                val w = line.words.getOrNull(vw.wordIndex)
+                w != null && positionMs in w.startMs until w.endMs
+            } ?: continue
+            val word = line.words[activeVw.wordIndex]
+            val span = line.wordSpans.getOrNull(activeVw.wordIndex) ?: continue
+            val totalChars = (span.last + 1 - span.first).coerceAtLeast(1).toFloat()
+            val rawFrac = (word.charsSungAt(positionMs) / word.text.length.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val shapedFrac = if (spec.sweepExponent == 1.0f) rawFrac else rawFrac.pow(spec.sweepExponent)
+            val segStartFrac = (activeVw.start - span.first) / totalChars
+            val segEndFrac = (activeVw.end - span.first) / totalChars
+            val localProg = ((shapedFrac - segStartFrac) / (segEndFrac - segStartFrac).coerceAtLeast(0.001f))
+                .coerceIn(0f, 1f)
+            if (activeVw.isRtl) {
+                activeVw.right - (activeVw.right - activeVw.left) * localProg
+            } else {
+                activeVw.left + (activeVw.right - activeVw.left) * localProg
+            }
+        } else {
+            val lineLeft = layout.getLineLeft(visualLine) + inset
+            val lineRight = layout.getLineRight(visualLine) + inset
+            (horizontalAt(layout, revealedChars, visualLine, line.sweepSpans) + inset)
+                .coerceIn(lineLeft, lineRight)
+        }
+
+        var beamCenterX = rawCharPos
+        if (hasTransform) {
+            for (i in visualWords.indices) {
+                val vw = visualWords[i]
+                if (rawCharPos >= vw.sliceLeft && rawCharPos <= vw.sliceRight) {
+                    beamCenterX = state.pushX[i] + vw.left + (rawCharPos - vw.left) * state.scaleX[i]
+                    break
+                }
+            }
+        }
+
+        val gLeft = (beamCenterX - halfBeam).coerceAtLeast(outerLeft)
+        val gRight = (beamCenterX + halfBeam).coerceAtMost(outerRight)
+        if (gRight <= gLeft + 1f) continue
+
+        layerPaint.alpha = 1f
+        val bounds = Rect(gLeft, srcClipTop, gRight, srcClipBottom)
+        val canvas = drawContext.canvas
+        canvas.saveLayer(bounds, layerPaint)
+        try {
+            clipRect(left = gLeft, top = srcClipTop, right = gRight, bottom = srcClipBottom) {
+                if (!hasTransform) {
+                    this@pieFrontierBeam.drawContent()
+                } else {
+                    var prevSliceRight = visualWords[0].sliceLeft
+                    for (i in visualWords.indices) {
+                        val vw = visualWords[i]
+                        val sLeft = if (i == 0) vw.sliceLeft else maxOf(vw.sliceLeft, prevSliceRight)
+                        val sRight = vw.sliceRight
+                        prevSliceRight = maxOf(prevSliceRight, sRight)
+                        if (sRight <= sLeft) continue
+
+                        val push = state.pushX[i]
+                        val sx = state.scaleX[i]
+                        val sy = state.scaleY[i]
+                        val destLeft = push + vw.left + (sLeft - vw.left) * sx
+                        val destRight = push + vw.left + (sRight - vw.left) * sx
+                        if (destRight < gLeft || destLeft > gRight) continue
+
+                        translate(left = push, top = 0f) {
+                            if (abs(sx - 1f) > 0.0005f || abs(sy - 1f) > 0.0005f) {
+                                scale(sx, sy, pivot = Offset(vw.left, baselineY)) {
+                                    clipRect(left = sLeft, top = srcClipTop, right = sRight, bottom = srcClipBottom) {
+                                        this@pieFrontierBeam.drawContent()
+                                    }
+                                }
+                            } else {
+                                clipRect(left = sLeft, top = srcClipTop, right = sRight, bottom = srcClipBottom) {
+                                    this@pieFrontierBeam.drawContent()
+                                }
+                            }
+                        }
+                    }
+                }
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Transparent,
+                        0.30f to Color.White.copy(alpha = 0.72f),
+                        0.50f to Color.White,
+                        0.70f to Color.White.copy(alpha = 0.72f),
+                        1.0f to Color.Transparent,
+                        startX = gLeft,
+                        endX = gRight,
+                    ),
+                    topLeft = Offset(gLeft, srcClipTop),
+                    size = Size(gRight - gLeft, srcClipBottom - srcClipTop),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        } finally {
+            canvas.restore()
         }
     }
 }
@@ -776,6 +952,7 @@ fun ContentDrawScope.pieSweepTo(
     feather: Boolean,
     wipeFeatherPx: Float = WIPE_FEATHER.toPx(),
     maxOverhangPadPx: Float = 8.dp.toPx(),
+    sweepExponent: Float = 1.0f,
 ) {
     if (revealedChars <= 0f) return
     val textLen = layout.layoutInput.text.length
@@ -816,6 +993,7 @@ fun ContentDrawScope.pieSweepTo(
                 maxOverhangPad = maxOverhangPadPx,
                 wipeFeatherPx = wipeFeatherPx,
                 feather = feather,
+                sweepExponent = sweepExponent,
             )
             continue
         }
@@ -913,6 +1091,7 @@ private fun ContentDrawScope.pieSweepMixedBidiLine(
     maxOverhangPad: Float,
     wipeFeatherPx: Float,
     feather: Boolean,
+    sweepExponent: Float,
 ) {
     val visualWords = layout.collectVisualLineWords(
         line = line,
@@ -939,11 +1118,11 @@ private fun ContentDrawScope.pieSweepMixedBidiLine(
         }
 
         val totalChars = (span.last + 1 - span.first).coerceAtLeast(1).toFloat()
-        val sungChars = (word.charsSungAt(positionMs) * totalChars / word.text.length.coerceAtLeast(1))
-            .coerceIn(0f, totalChars)
+        val rawFrac = (word.charsSungAt(positionMs) / word.text.length.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val shapedFrac = if (sweepExponent == 1.0f) rawFrac else rawFrac.pow(sweepExponent)
         val segStartFrac = (vw.start - span.first) / totalChars
         val segEndFrac = (vw.end - span.first) / totalChars
-        val localProgress = ((sungChars / totalChars - segStartFrac) / (segEndFrac - segStartFrac).coerceAtLeast(0.001f))
+        val localProgress = ((shapedFrac - segStartFrac) / (segEndFrac - segStartFrac).coerceAtLeast(0.001f))
             .coerceIn(0f, 1f)
         if (localProgress <= 0f) continue
 
