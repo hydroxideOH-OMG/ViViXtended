@@ -1355,4 +1355,19 @@
     <string name="announcement_close">Close</string>
     <string name="announcement_loading">Loading announcement…</string>
     <string name="announcement_error">Unable to load details</string>
+
+    <!-- Expressive Stats Screen -->
+    <string name="stats_most_played_song">Most played song</string>
+    <string name="stats_most_played_artist">Most played artist</string>
+    <string name="stats_top_songs">Top songs</string>
+    <string name="stats_top_albums">Top albums</string>
+    <string name="stats_all_time_prefix">All time: %1$s</string>
+    <string name="stats_empty_title">No listening history yet</string>
+    <string name="stats_empty_subtitle">Play some music in this period to see your stats come to life.</string>
+    <string name="stats_play_song">Play</string>
+    <string name="stats_pause_song">Pause</string>
+    <string name="stats_open_artist">View artist</string>
+    <string name="stats_listening_summary_desc">Listening summary</string>
+    <string name="stats_wrapped_desc">Wrapped</string>
+    <string name="stats_more_options">More options</string>
 </resources>
