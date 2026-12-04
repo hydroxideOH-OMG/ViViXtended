@@ -1140,6 +1140,8 @@
     <string name="lyrics_bold_desc">Display lyrics in bold weight</string>
     <string name="lyrics_pie_glow">Pie lyrics glow</string>
     <string name="lyrics_pie_glow_desc">Show bloom and aura glow in Pie lyrics styles</string>
+    <string name="player_slider_thickness">Player slider thickness</string>
+    <string name="player_slider_thickness_desc">Adjust the track thickness of the player seek bar</string>
 
     <!-- YouTube Decryption / Cipher Settings -->
     <string name="youtube_decryption_settings">Vivi-Extractor</string>
