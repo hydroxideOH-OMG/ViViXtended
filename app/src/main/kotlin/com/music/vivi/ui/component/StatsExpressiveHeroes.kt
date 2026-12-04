@@ -296,9 +296,9 @@ fun TotalListeningTimeHeroCard(
     uniqueAlbumsCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    val cookie9Shape = remember { MaterialShapes.Cookie9Sided.toShape() }
-    val cookie12Shape = remember { MaterialShapes.Cookie12Sided.toShape() }
-    val cookie4Shape = remember { MaterialShapes.Cookie4Sided.toShape() }
+    val cookie9Shape = MaterialShapes.Cookie9Sided.toShape()
+    val cookie12Shape = MaterialShapes.Cookie12Sided.toShape()
+    val cookie4Shape = MaterialShapes.Cookie4Sided.toShape()
 
     val formattedDuration = remember(totalPlayTimeMs) { formatExpressiveDuration(totalPlayTimeMs) }
     val formattedAllTime = remember(allTimePlayTimeMs) { formatExpressiveDuration(allTimePlayTimeMs) }
@@ -381,14 +381,15 @@ fun TotalListeningTimeHeroCard(
                     }
                 }
 
+                val durationMotionScheme = MaterialTheme.motionScheme
                 AnimatedContent(
                     targetState = formattedDuration,
                     transitionSpec = {
-                        (fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                            slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 3 })
+                        (fadeIn(durationMotionScheme.defaultEffectsSpec()) +
+                            slideInVertically(durationMotionScheme.defaultSpatialSpec()) { it / 3 })
                             .togetherWith(
-                                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                                    slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { -it / 3 }
+                                fadeOut(durationMotionScheme.fastEffectsSpec()) +
+                                    slideOutVertically(durationMotionScheme.fastSpatialSpec()) { -it / 3 }
                             )
                     },
                     label = "statsTotalDuration",
@@ -512,7 +513,7 @@ fun MostPlayedSongHeroCard(
     val onAccentColor by animateColorAsState(artScheme.onPrimary, effectsSpec, label = "songCardOnAccent")
     val pillBg by animateColorAsState(artScheme.surface.copy(alpha = 0.55f), effectsSpec, label = "songPillBg")
 
-    val sunnyShape = remember { MaterialShapes.Sunny.toShape() }
+    val sunnyShape = MaterialShapes.Sunny.toShape()
     val playButtonCorner by animateDpAsState(
         targetValue = if (isActive && isPlaying) 16.dp else 24.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -742,8 +743,8 @@ fun MostPlayedArtistHeroCard(
     val onAccentColor by animateColorAsState(artScheme.onSecondary, effectsSpec, label = "artistCardOnAccent")
     val pillBg by animateColorAsState(artScheme.surface.copy(alpha = 0.55f), effectsSpec, label = "artistPillBg")
 
-    val cloverShape = remember { MaterialShapes.Clover4Leaf.toShape() }
-    val cookie7Shape = remember { MaterialShapes.Cookie7Sided.toShape() }
+    val cloverShape = MaterialShapes.Clover4Leaf.toShape()
+    val cookie7Shape = MaterialShapes.Cookie7Sided.toShape()
 
     Surface(
         shape = RoundedCornerShape(28.dp),

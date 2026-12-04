@@ -34,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,8 +136,8 @@ fun RankedSongExpressiveRow(
         label = "rankedSongFg",
     )
 
-    val sunnyShape = remember { MaterialShapes.Sunny.toShape() }
-    val cookie4Shape = remember { MaterialShapes.Cookie4Sided.toShape() }
+    val sunnyShape = MaterialShapes.Sunny.toShape()
+    val cookie4Shape = MaterialShapes.Cookie4Sided.toShape()
     val rankShape = when (rank) {
         1 -> sunnyShape
         2, 3 -> cookie4Shape
@@ -301,14 +300,12 @@ fun ExpressiveArtistCarouselCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val avatarShapes = remember {
-        listOf(
-            MaterialShapes.Clover4Leaf.toShape(),
-            MaterialShapes.Cookie9Sided.toShape(),
-            MaterialShapes.Cookie7Sided.toShape(),
-            MaterialShapes.Cookie12Sided.toShape(),
-        )
-    }
+    val avatarShapes = listOf(
+        MaterialShapes.Clover4Leaf.toShape(),
+        MaterialShapes.Cookie9Sided.toShape(),
+        MaterialShapes.Cookie7Sided.toShape(),
+        MaterialShapes.Cookie12Sided.toShape(),
+    )
     val avatarShape = avatarShapes[(rank - 1) % avatarShapes.size]
     val playsText = pluralStringResource(R.plurals.n_time, artist.songCount, artist.songCount)
     val durationText = artist.timeListened?.toLong()
@@ -516,7 +513,7 @@ fun ExpressiveAlbumCarouselCard(
 fun ExpressiveStatsEmptyCard(
     modifier: Modifier = Modifier,
 ) {
-    val cookie9Shape = remember { MaterialShapes.Cookie9Sided.toShape() }
+    val cookie9Shape = MaterialShapes.Cookie9Sided.toShape()
 
     Surface(
         shape = RoundedCornerShape(28.dp),
