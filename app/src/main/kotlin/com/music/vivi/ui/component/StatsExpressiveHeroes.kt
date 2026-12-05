@@ -289,8 +289,6 @@ fun ExpressiveStatsPeriodFilter(
 @Composable
 fun TotalListeningTimeHeroCard(
     totalPlayTimeMs: Long,
-    allTimePlayTimeMs: Long,
-    showAllTimeBadge: Boolean,
     uniqueSongsCount: Int,
     uniqueArtistsCount: Int,
     uniqueAlbumsCount: Int,
@@ -301,7 +299,6 @@ fun TotalListeningTimeHeroCard(
     val cookie4Shape = MaterialShapes.Cookie4Sided.toShape()
 
     val formattedDuration = remember(totalPlayTimeMs) { formatExpressiveDuration(totalPlayTimeMs) }
-    val formattedAllTime = remember(allTimePlayTimeMs) { formatExpressiveDuration(allTimePlayTimeMs) }
 
     val containerColor = MaterialTheme.colorScheme.primaryContainer
     val onContainerColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -333,52 +330,30 @@ fun TotalListeningTimeHeroCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(cookie9Shape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(cookie9Shape)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.headphones),
-                                contentDescription = stringResource(R.string.total_listening_time),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.total_listening_time),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = onContainerColor,
+                        Icon(
+                            painter = painterResource(R.drawable.headphones),
+                            contentDescription = stringResource(R.string.total_listening_time),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-
-                    if (showAllTimeBadge && allTimePlayTimeMs > 0L) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                            contentColor = onContainerColor,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.stats_all_time_prefix, formattedAllTime),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.total_listening_time),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = onContainerColor,
+                    )
                 }
 
                 val durationMotionScheme = MaterialTheme.motionScheme

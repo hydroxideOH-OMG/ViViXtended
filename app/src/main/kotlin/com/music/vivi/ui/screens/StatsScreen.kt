@@ -109,7 +109,6 @@ fun StatsScreen(
     val currentDate = remember { LocalDateTime.now() }
 
     val totalPlayTime by viewModel.totalPlayTime.collectAsState()
-    val allTimePlayTime by viewModel.allTimePlayTime.collectAsState()
     val uniqueSongsCount by viewModel.uniqueSongsCount.collectAsState()
     val uniqueArtistsCount by viewModel.uniqueArtistsCount.collectAsState()
     val uniqueAlbumsCount by viewModel.uniqueAlbumsCount.collectAsState()
@@ -200,7 +199,7 @@ fun StatsScreen(
     }
 
     val periodOptions = listOf(
-        OptionStats.CONTINUOUS to stringResource(id = R.string.continuous),
+        OptionStats.CONTINUOUS to stringResource(id = R.string.stats_period_total),
         OptionStats.WEEKS to stringResource(R.string.weeks),
         OptionStats.MONTHS to stringResource(R.string.months),
         OptionStats.YEARS to stringResource(R.string.years),
@@ -313,9 +312,6 @@ fun StatsScreen(
                 item(key = "hero_listening_time") {
                     TotalListeningTimeHeroCard(
                         totalPlayTimeMs = totalPlayTime,
-                        allTimePlayTimeMs = allTimePlayTime,
-                        showAllTimeBadge = !(selectedOption == OptionStats.CONTINUOUS &&
-                            indexChips == StatPeriod.ALL.ordinal),
                         uniqueSongsCount = uniqueSongsCount,
                         uniqueArtistsCount = uniqueArtistsCount,
                         uniqueAlbumsCount = uniqueAlbumsCount,

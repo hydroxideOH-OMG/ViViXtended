@@ -1372,7 +1372,7 @@
     <string name="stats_most_played_artist">Most played artist</string>
     <string name="stats_top_songs">Top songs</string>
     <string name="stats_top_albums">Top albums</string>
-    <string name="stats_all_time_prefix">All time: %1$s</string>
+    <string name="stats_period_total">Total</string>
     <string name="stats_empty_title">No listening history yet</string>
     <string name="stats_empty_subtitle">Play some music in this period to see your stats come to life.</string>
     <string name="stats_play_song">Play</string>
