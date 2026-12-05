@@ -2822,7 +2822,7 @@ fun BottomSheetPlayer(
 
                 if (useNewPlayerDesign) {
                     val rotatingThumbnail = rotatingThumbnailPref
-                    val cloverShape = remember { MaterialShapes.Clover8Leaf.toShape() }
+                    val cloverShape = MaterialShapes.Clover8Leaf.toShape()
                     val landscapeRotation = rememberSmoothCloverRotation(isActive = isPlaying && rotatingThumbnail)
                     val artShape = if (rotatingThumbnail) {
                         cloverShape
