@@ -206,6 +206,7 @@ import com.music.vivi.constants.LyricsRomanizeBelarusianKey
 import com.music.vivi.constants.LyricsRomanizeBulgarianKey
 import com.music.vivi.constants.LyricsRomanizeChineseKey
 import com.music.vivi.constants.LyricsRomanizeCyrillicByLineKey
+import com.music.vivi.constants.LyricsRomanizeKey
 import com.music.vivi.constants.LyricsRomanizeHindiKey
 import com.music.vivi.constants.LyricsRomanizePunjabiKey
 import com.music.vivi.constants.LyricsRomanizeMalayalamKey
@@ -222,6 +223,7 @@ import com.music.vivi.constants.LyricsTextPositionKey
 import com.music.vivi.constants.UseNewPlayerDesignKey
 import com.music.vivi.constants.PlayerBackgroundStyle
 import com.music.vivi.constants.OpenRouterApiKey
+import com.music.vivi.constants.TranslateLyricsKey
 import com.music.vivi.constants.DeeplApiKey
 import com.music.vivi.constants.AiProviderKey
 import com.music.vivi.constants.OpenRouterBaseUrlKey
@@ -332,6 +334,7 @@ fun Lyrics(
     val romanizeCyrillicByLine by rememberPreference(LyricsRomanizeCyrillicByLineKey, false)
     val romanizeAllLyrics by rememberPreference(LyricsRomanizeAllKey, false)
     val romanizeAsMain by rememberPreference(LyricsRomanizeAsMainKey, false)
+    val romanizeLyrics by rememberPreference(LyricsRomanizeKey, true)
     val romanizeChineseLyrics by rememberPreference(LyricsRomanizeChineseKey, true)
     val romanizeHindiLyrics by rememberPreference(LyricsRomanizeHindiKey, true)
     val romanizePunjabiLyrics by rememberPreference(LyricsRomanizePunjabiKey, true)
@@ -352,6 +355,7 @@ fun Lyrics(
     val enableAiTranslation by rememberPreference(EnableAiTranslationKey, false)
     val enableAiTranscription by rememberPreference(EnableAiTranscriptionKey, false)
     val deeplFormality by rememberPreference(DeeplFormalityKey, "default")
+    val translateLyricsEnabled by rememberPreference(TranslateLyricsKey, defaultValue = false)
     
     val scope = rememberCoroutineScope()
 
@@ -401,7 +405,7 @@ fun Lyrics(
         }
     }
 
-    val showRomanized = (currentSong?.romanizeLyrics != false) && (
+    val showRomanized = romanizeLyrics && (
         romanizeAllLyrics ||
             romanizeJapaneseLyrics ||
             romanizeKoreanLyrics ||
@@ -421,7 +425,7 @@ fun Lyrics(
         )
 
     LaunchedEffect(
-        lines, currentSong?.id, currentSong?.romanizeLyrics, romanizeAllLyrics,
+        lines, currentSong?.id, romanizeLyrics, romanizeAllLyrics,
         romanizeJapaneseLyrics, romanizeKoreanLyrics, romanizeRussianLyrics,
         romanizeUkrainianLyrics, romanizeSerbianLyrics, romanizeBulgarianLyrics,
         romanizeBelarusianLyrics, romanizeKyrgyzLyrics, romanizeMacedonianLyrics,
@@ -491,7 +495,6 @@ fun Lyrics(
             LyricsTranslationHelper.cancelTranslation()
         }
     }
-
     // Persistent AI translation: stays active across track transitions when enabled
     LaunchedEffect(
         lines,
@@ -499,6 +502,7 @@ fun Lyrics(
         lyricsEntity?.id,
         lyricsEntity?.lyrics,
         showLyrics,
+        translateLyricsEnabled,
         enableAiTranslation,
         translateLanguage,
         aiProvider,
@@ -508,7 +512,7 @@ fun Lyrics(
         openRouterModel,
         deeplFormality,
     ) {
-        if (lines.isEmpty() || !enableAiTranslation) {
+        if (lines.isEmpty() || !translateLyricsEnabled || !enableAiTranslation) {
             LyricsTranslationHelper.cancelMode(LyricsTranslationHelper.MODE_TRANSLATION)
             lines.forEach { it.translatedTextFlow.value = null }
             return@LaunchedEffect
@@ -547,6 +551,7 @@ fun Lyrics(
         lyricsEntity?.id,
         lyricsEntity?.lyrics,
         showLyrics,
+        translateLyricsEnabled,
         enableAiTranscription,
         translateLanguage,
         aiProvider,
@@ -556,7 +561,7 @@ fun Lyrics(
         openRouterModel,
         deeplFormality,
     ) {
-        if (lines.isEmpty() || !enableAiTranscription || aiProvider == "DeepL") {
+        if (lines.isEmpty() || !translateLyricsEnabled || !enableAiTranscription || aiProvider == "DeepL") {
             LyricsTranslationHelper.cancelMode(LyricsTranslationHelper.MODE_TRANSCRIPTION)
             lines.forEach { it.transcribedTextFlow.value = null }
             return@LaunchedEffect

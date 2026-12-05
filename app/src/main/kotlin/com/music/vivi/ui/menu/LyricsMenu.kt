@@ -81,6 +81,8 @@ import com.music.vivi.constants.AiProviderKey
 import com.music.vivi.constants.EnableAiTranslationKey
 import com.music.vivi.constants.EnableAiTranscriptionKey
 import com.music.vivi.constants.TranslateLanguageKey
+import com.music.vivi.constants.TranslateLyricsKey
+import com.music.vivi.constants.LyricsRomanizeKey
 import com.music.vivi.constants.OpenRouterBaseUrlKey
 import com.music.vivi.constants.OpenRouterModelKey
 import com.music.vivi.constants.DeeplFormalityKey
@@ -111,6 +113,7 @@ fun LyricsMenu(
     val deeplFormality by rememberPreference(DeeplFormalityKey, "default")
     var enableAiTranslation by rememberPreference(EnableAiTranslationKey, false)
     var enableAiTranscription by rememberPreference(EnableAiTranscriptionKey, false)
+    val translateLyricsEnabled by rememberPreference(TranslateLyricsKey, defaultValue = false)
 
     val isAiConfigured = LyricsTranslationHelper.isAiConfigured(
         provider = aiProvider,
@@ -385,14 +388,9 @@ fun LyricsMenu(
     }
 
     var showRomanization by rememberSaveable { mutableStateOf(false) }
-    var isChecked by remember { mutableStateOf(songProvider()?.romanizeLyrics ?: true) }
+    val (romanizeLyrics, onRomanizeLyricsChange) = rememberPreference(LyricsRomanizeKey, defaultValue = true)
 
     var lyricsOffset by rememberSaveable { mutableIntStateOf(songProvider()?.lyricsOffset ?: 0) }
-
-    // Sync isChecked with song changes
-    LaunchedEffect(songProvider()) {
-        isChecked = songProvider()?.romanizeLyrics ?: true
-    }
 
     LaunchedEffect(songProvider()) {
         lyricsOffset = songProvider()?.lyricsOffset ?: 0
@@ -417,7 +415,7 @@ fun LyricsMenu(
 
     val toggleAiTranscription: (Boolean) -> Unit = { enable ->
         if (enable) {
-            if (hasActiveLocalRomanization && isChecked) {
+            if (hasActiveLocalRomanization && romanizeLyrics) {
                 showTranscriptionWarningDialog = true
             } else {
                 enableAiTranscription = true
@@ -534,7 +532,7 @@ fun LyricsMenu(
             Material3MenuGroup(
                 expressive = true,
                 items = buildList {
-                    if (isAiConfigured) {
+                    if (isAiConfigured && translateLyricsEnabled) {
                         add(
                             Material3MenuItemData(
                                 title = { Text(stringResource(R.string.enable_ai_translation)) },
@@ -627,28 +625,16 @@ fun LyricsMenu(
                                 )
                             },
                             onClick = {
-                                isChecked = !isChecked
-                                songProvider()?.let { song ->
-                                    database.query {
-                                        upsert(song.copy(romanizeLyrics = isChecked))
-                                    }
-                                }
+                                onRomanizeLyricsChange(!romanizeLyrics)
                             },
                             trailingContent = {
                                 Switch(
-                                    checked = isChecked,
-                                    onCheckedChange = { newCheckedState ->
-                                        isChecked = newCheckedState
-                                        songProvider()?.let { song ->
-                                            database.query {
-                                                upsert(song.copy(romanizeLyrics = newCheckedState))
-                                            }
-                                        }
-                                    },
+                                    checked = romanizeLyrics,
+                                    onCheckedChange = onRomanizeLyricsChange,
                                     thumbContent = {
                                         Icon(
                                             painter = painterResource(
-                                                id = if (isChecked) R.drawable.check else R.drawable.close
+                                                id = if (romanizeLyrics) R.drawable.check else R.drawable.close
                                             ),
                                             contentDescription = null,
                                             modifier = Modifier.size(SwitchDefaults.IconSize)
