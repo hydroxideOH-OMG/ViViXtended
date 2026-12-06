@@ -58,6 +58,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -1567,15 +1568,29 @@ fun BottomSheetPlayer(
                     .padding(horizontal = PlayerHorizontalPadding)
                     .graphicsLayer { alpha = controlsHeaderAlpha },
             ) {
+                val thumbnailTransitionSpec: androidx.compose.animation.AnimatedContentTransitionScope<Boolean>.() -> androidx.compose.animation.ContentTransform = {
+                    if (reducedMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(motionScheme.slowEffectsSpec()) + scaleIn(
+                            initialScale = 0.86f,
+                            animationSpec = motionScheme.defaultSpatialSpec()
+                        )).togetherWith(
+                            fadeOut(motionScheme.defaultEffectsSpec()) + scaleOut(
+                                targetScale = 0.86f,
+                                animationSpec = nonBouncyLayoutSpec(reducedMotion = false)
+                            )
+                        ).using(
+                            SizeTransform(clip = false) { _, _ ->
+                                nonBouncyLayoutSpec(reducedMotion = false)
+                            }
+                        )
+                    }
+                }
+
                 AnimatedContent(
                     targetState = useNewPlayerDesign && (showInlineLyrics || showInlineQueue || spotifyCanvasUrl != null),
-                    transitionSpec = {
-                        if (reducedMotion) {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        } else {
-                            fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
-                        }
-                    },
+                    transitionSpec = thumbnailTransitionSpec,
                     label = "ThumbnailAnimation"
                 ) { showSmallThumbnail ->
                     if (showSmallThumbnail) {
@@ -1826,6 +1841,21 @@ fun BottomSheetPlayer(
                         containerColor = textButtonColor,
                         contentColor = iconButtonColor,
                     )
+                    val headerSwapSpec: androidx.compose.animation.AnimatedContentTransitionScope<Boolean>.() -> androidx.compose.animation.ContentTransform = {
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            (fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(
+                                initialScale = 0.88f,
+                                animationSpec = motionScheme.defaultSpatialSpec()
+                            )).togetherWith(
+                                fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(
+                                    targetScale = 0.88f,
+                                    animationSpec = motionScheme.defaultEffectsSpec()
+                                )
+                            )
+                        }
+                    }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1833,13 +1863,7 @@ fun BottomSheetPlayer(
                     ) {
                         AnimatedContent(
                             targetState = showInlineLyrics,
-                            transitionSpec = {
-                                if (reducedMotion) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
-                                }
-                            },
+                            transitionSpec = headerSwapSpec,
                             label = "DownloadButton"
                         ) { showLyrics ->
                             if (showLyrics) {
@@ -1958,13 +1982,7 @@ fun BottomSheetPlayer(
 
                         AnimatedContent(
                             targetState = showInlineLyrics,
-                            transitionSpec = {
-                                if (reducedMotion) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
-                                }
-                            },
+                            transitionSpec = headerSwapSpec,
                             label = "LikeButton"
                         ) { showLyrics ->
                             if (showLyrics) {
@@ -2993,6 +3011,27 @@ fun BottomSheetPlayer(
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         val bottomActionSpacer = if (screenHeight < 720.dp) 16.dp else if (screenHeight < 800.dp) 24.dp else 36.dp
 
+        val fullscreenEnter = remember(reducedMotion, motionScheme) {
+            if (reducedMotion) {
+                fadeIn(snap())
+            } else {
+                expandVertically(
+                    animationSpec = nonBouncyLayoutSpec(reducedMotion = false),
+                    expandFrom = Alignment.Bottom
+                ) + fadeIn(animationSpec = motionScheme.slowEffectsSpec())
+            }
+        }
+        val fullscreenExit = remember(reducedMotion, motionScheme) {
+            if (reducedMotion) {
+                fadeOut(snap())
+            } else {
+                shrinkVertically(
+                    animationSpec = nonBouncyLayoutSpec(reducedMotion = false),
+                    shrinkTowards = Alignment.Bottom
+                ) + fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
+            }
+        }
+
         if (isOldPlayerPortrait) {
             val isCompact = !useNewPlayerDesign && (showInlineLyrics || showInlineQueue)
             Column(
@@ -3017,8 +3056,8 @@ fun BottomSheetPlayer(
                 // Group 2: Playback Controls (Middle)
                 AnimatedVisibility(
                     visible = !isFullScreen,
-                    enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
-                    exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+                    enter = fullscreenEnter,
+                    exit = fullscreenExit
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3032,8 +3071,8 @@ fun BottomSheetPlayer(
                 // Group 3: Volume + Bottom Actions (Bottom)
                 AnimatedVisibility(
                     visible = !isFullScreen,
-                    enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
-                    exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+                    enter = fullscreenEnter,
+                    exit = fullscreenExit
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3057,8 +3096,8 @@ fun BottomSheetPlayer(
 
             AnimatedVisibility(
                 visible = !isFullScreen,
-                enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
-                exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+                enter = fullscreenEnter,
+                exit = fullscreenExit
             ) {
                 Column {
                     if (useNewPlayerDesign) {
@@ -3094,6 +3133,7 @@ fun BottomSheetPlayer(
 
                 val landscapeBottomPadding by animateDpAsState(
                     targetValue = if (isFullScreen) 0.dp else if (useNewPlayerDesign) queueSheetState.collapsedBound else 16.dp,
+                    animationSpec = nonBouncyLayoutSpec(reducedMotion),
                     label = "landscapeBottomPadding"
                 )
 
@@ -3460,8 +3500,21 @@ fun BottomSheetPlayer(
                                 transitionSpec = {
                                     if (reducedMotion) {
                                         EnterTransition.None togetherWith ExitTransition.None
+                                    } else if (targetState) {
+                                        (fadeIn(motionScheme.slowEffectsSpec()) +
+                                            slideInVertically(motionScheme.defaultSpatialSpec()) { it / 16 } +
+                                            scaleIn(initialScale = 0.96f, animationSpec = motionScheme.defaultSpatialSpec())
+                                        ).togetherWith(
+                                            fadeOut(motionScheme.defaultEffectsSpec()) +
+                                                scaleOut(targetScale = 0.93f, animationSpec = nonBouncyLayoutSpec(reducedMotion = false))
+                                        )
                                     } else {
-                                        fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                                        (fadeIn(motionScheme.slowEffectsSpec()) +
+                                            scaleIn(initialScale = 0.93f, animationSpec = motionScheme.defaultSpatialSpec())
+                                        ).togetherWith(
+                                            fadeOut(motionScheme.defaultEffectsSpec()) +
+                                                slideOutVertically(nonBouncyLayoutSpec(reducedMotion = false)) { it / 16 }
+                                        )
                                     }
                                 }
                             ) { showLyrics ->
@@ -4069,8 +4122,18 @@ fun BottomSheetPlayer(
 
         AnimatedVisibility(
             visible = !isFullScreen,
-            enter = slideInVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
-            exit = slideOutVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+            enter = if (reducedMotion) {
+                fadeIn(snap())
+            } else {
+                slideInVertically(animationSpec = motionScheme.defaultSpatialSpec()) { it } +
+                    fadeIn(animationSpec = motionScheme.slowEffectsSpec())
+            },
+            exit = if (reducedMotion) {
+                fadeOut(snap())
+            } else {
+                slideOutVertically(animationSpec = nonBouncyLayoutSpec(reducedMotion = false)) { it } +
+                    fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
+            }
         ) {
             Queue(
                 state = queueSheetState,
