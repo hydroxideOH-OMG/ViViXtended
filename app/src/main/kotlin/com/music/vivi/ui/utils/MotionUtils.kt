@@ -6,6 +6,10 @@
 package com.music.vivi.ui.utils
 
 import android.provider.Settings
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -26,3 +30,17 @@ fun rememberReducedMotion(): Boolean {
         }.getOrDefault(false)
     }
 }
+
+/**
+ * Critically damped spring for non-negative layout modifiers (padding, height, corner radii)
+ * so transitions toward 0.dp never overshoot negative and throw IllegalArgumentException.
+ */
+fun <T> nonBouncyLayoutSpec(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+    if (reducedMotion) {
+        snap()
+    } else {
+        spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        )
+    }

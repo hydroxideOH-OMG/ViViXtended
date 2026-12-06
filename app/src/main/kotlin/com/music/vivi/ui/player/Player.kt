@@ -357,6 +357,7 @@ import com.music.vivi.extensions.metadata
 import com.music.vivi.extensions.removeWindow
 import timber.log.Timber
 import com.music.vivi.ui.player.MotionartworkPlaybackCache
+import com.music.vivi.ui.utils.nonBouncyLayoutSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.utils.isWifiConnected
 import com.music.vivi.utils.SpotifySessionManager
@@ -2431,7 +2432,7 @@ fun BottomSheetPlayer(
                     animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
                     label = "playCornerRadius"
                 )
-                val playShape = RoundedCornerShape(playCornerRadius)
+                val playShape = RoundedCornerShape(playCornerRadius.coerceAtLeast(0.dp))
 
                 val sideColors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = sideButtonContainerColor,
@@ -3129,7 +3130,7 @@ fun BottomSheetPlayer(
                         .windowInsetsPadding(
                             WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).add(verticalWindowInsets)
                         )
-                        .padding(bottom = landscapeBottomPadding, top = 8.dp)
+                        .padding(bottom = landscapeBottomPadding.coerceAtLeast(0.dp), top = 8.dp)
                         .fillMaxSize()
                 ) {
                     // Left Column: Artwork Box + Action Buttons below it
@@ -3439,14 +3440,17 @@ fun BottomSheetPlayer(
             }
 
             else -> {
+                val safePaddingSpec = remember(reducedMotion) {
+                    nonBouncyLayoutSpec<androidx.compose.ui.unit.Dp>(reducedMotion)
+                }
                 val bottomPadding by animateDpAsState(
                     targetValue = if (isFullScreen) 0.dp else if (useNewPlayerDesign) queueSheetState.collapsedBound else WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
-                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
+                    animationSpec = safePaddingSpec,
                     label = "bottomPadding"
                 )
                 val m3eBottomSpacerHeight by animateDpAsState(
                     targetValue = if (isFullScreen) 8.dp else 30.dp,
-                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
+                    animationSpec = safePaddingSpec,
                     label = "m3eBottomSpacerHeight"
                 )
 
@@ -3456,7 +3460,7 @@ fun BottomSheetPlayer(
                         modifier =
                         Modifier
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                            .padding(bottom = bottomPadding),
+                            .padding(bottom = bottomPadding.coerceAtLeast(0.dp)),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -3520,14 +3524,14 @@ fun BottomSheetPlayer(
                             }
                         }
 
-                        Spacer(Modifier.height(m3eBottomSpacerHeight))
+                        Spacer(Modifier.height(m3eBottomSpacerHeight.coerceAtLeast(0.dp)))
                     }
                 } else {
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                            .padding(bottom = bottomPadding)
+                            .padding(bottom = bottomPadding.coerceAtLeast(0.dp))
                     ) {
                         val isCompactHeader = showInlineLyrics || showInlineQueue
                         val lyricsTransition = updateTransition(
