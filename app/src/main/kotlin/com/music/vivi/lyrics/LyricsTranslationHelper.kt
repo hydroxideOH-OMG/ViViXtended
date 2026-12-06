@@ -460,6 +460,7 @@ object LyricsTranslationHelper {
         translationJob = null
         transcriptionJob?.cancel()
         transcriptionJob = null
+        _status.value = TranslationStatus.Idle
     }
 
     fun cancelMode(mode: String) {
@@ -471,6 +472,13 @@ object LyricsTranslationHelper {
             translationJob?.cancel()
             translationJob = null
             _hasActiveTranslations.value = false
+        }
+        val current = _status.value
+        val activeForCancelledMode =
+            (current is TranslationStatus.Success && current.isTranscription == (mode == MODE_TRANSCRIPTION)) ||
+                (current is TranslationStatus.Translating && current.isTranscription == (mode == MODE_TRANSCRIPTION))
+        if (activeForCancelledMode) {
+            _status.value = TranslationStatus.Idle
         }
     }
 
@@ -597,8 +605,8 @@ object LyricsTranslationHelper {
                         lines = cachedLines,
                     )
 
-                    delay(2500)
-                    if (_status.value is TranslationStatus.Success && isCompositionActive) {
+                    delay(2200)
+                    if (_status.value is TranslationStatus.Success) {
                         _status.value = TranslationStatus.Idle
                     }
                     return@launch
@@ -723,8 +731,8 @@ object LyricsTranslationHelper {
                     else _hasActiveTranslations.value = true
                     _status.value = TranslationStatus.Success(isTranscription = isTranscription)
 
-                    delay(2500)
-                    if (_status.value is TranslationStatus.Success && isCompositionActive) {
+                    delay(2200)
+                    if (_status.value is TranslationStatus.Success) {
                         _status.value = TranslationStatus.Idle
                     }
                 }.onFailure { error ->

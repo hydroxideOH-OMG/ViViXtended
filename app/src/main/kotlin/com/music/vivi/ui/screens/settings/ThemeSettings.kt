@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import com.music.vivi.R
 import com.music.vivi.constants.AppPaletteStyle
@@ -99,6 +100,7 @@ import com.music.vivi.constants.PureBlackMiniPlayerKey
 import com.music.vivi.constants.SelectedThemeColorKey
 import com.music.vivi.constants.ThemePaletteStyleKey
 import com.music.vivi.ui.theme.DefaultThemeColor
+import com.music.vivi.ui.theme.LocalActiveThemeColor
 import com.music.vivi.ui.theme.toPaletteStyle
 import com.music.vivi.ui.theme.vivimusicTheme
 import com.music.vivi.utils.rememberEnumPreference
@@ -681,6 +683,7 @@ fun PaletteItem(
     val colorScheme = rememberDynamicColorScheme(
         seedColor = palette.seedColor,
         isDark = isSystemDark,
+        specVersion = ColorSpec.SpecVersion.SPEC_2025,
         style = if (palette.seedColor.toArgb() == 0xFF000000.toInt()) {
             PaletteStyle.Monochrome
         } else {
@@ -840,6 +843,14 @@ fun ThemePreviewCard(
     themeColor: Color,
     paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT
 ) {
+    val dynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
+    val activeAppThemeColor = LocalActiveThemeColor.current
+    val resolvedPreviewColor = if (themeColor == DefaultThemeColor && dynamicTheme) {
+        activeAppThemeColor
+    } else {
+        themeColor
+    }
+
     val isSystemDark = isSystemInDarkTheme()
     val useDark = when (darkMode) {
         DarkMode.AUTO -> isSystemDark
@@ -850,7 +861,7 @@ fun ThemePreviewCard(
     vivimusicTheme(
         darkTheme = useDark,
         pureBlack = pureBlack,
-        themeColor = themeColor,
+        themeColor = resolvedPreviewColor,
         paletteStyle = paletteStyle
     ) {
         Card(

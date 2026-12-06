@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import coil3.compose.AsyncImage
+import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
 
@@ -463,7 +464,11 @@ fun ExpressiveMenuHeaderCard(
 ) {
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (LocalPureBlack.current) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         modifier = modifier.fillMaxWidth()
     ) {
         Row(

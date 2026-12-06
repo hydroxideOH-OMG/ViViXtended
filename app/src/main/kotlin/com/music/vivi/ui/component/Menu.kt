@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.music.vivi.R
+import com.music.vivi.ui.theme.LocalPureBlack
 
 @Composable
 fun Material3MenuGroup(
@@ -76,12 +77,14 @@ fun Material3MenuGroup(
                 }
             }
 
+            val isPureBlack = LocalPureBlack.current
             val resolvedColors = if (item.cardColors != null) {
                 item.cardColors
             } else if (expressive) {
                 val targetContainer = when {
                     item.isHighlighted -> MaterialTheme.colorScheme.primaryContainer
                     item.isSelected -> MaterialTheme.colorScheme.secondaryContainer
+                    isPureBlack -> MaterialTheme.colorScheme.surfaceContainerLow
                     else -> MaterialTheme.colorScheme.surfaceContainer
                 }
                 val targetContent = when {
