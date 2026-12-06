@@ -1401,4 +1401,19 @@
 
     <!-- ViViX Queue Tab Redesign -->
     <string name="collapse_queue">Back to player</string>
+
+    <!-- ViViX M3E Menus & New AI Translation -->
+    <string name="cast">Cast</string>
+    <string name="player_menu_library_media">Library &amp; media</string>
+    <string name="player_menu_playback_audio">Playback &amp; info</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="in_library">In library</string>
+    <string name="lyrics_menu_ai_section">Translation &amp; pronunciation</string>
+    <string name="lyrics_menu_timing_section">Sync &amp; timing</string>
+    <string name="lyrics_synced_badge">Synced</string>
+    <string name="lyrics_plain_badge">Plain</string>
+    <string name="new_ai_translation">New AI translation</string>
+    <string name="new_ai_translation_desc">Clear saved translation and translate again</string>
+    <string name="ai_translation_start_desc">Translate lyrics into your target language</string>
+    <string name="ai_translation_configure_prompt">Configure an AI provider in Settings &gt; AI Integration</string>
 </resources>
