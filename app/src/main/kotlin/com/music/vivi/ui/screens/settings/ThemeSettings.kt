@@ -66,7 +66,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.music.vivi.ui.component.EnumDialog
 import com.music.vivi.ui.component.ExpressiveSettingGroup
 import com.music.vivi.ui.component.Material3SettingsItem
 import androidx.compose.ui.Modifier
@@ -88,12 +91,15 @@ import androidx.navigation.NavController
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 import com.music.vivi.R
+import com.music.vivi.constants.AppPaletteStyle
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.DynamicThemeKey
 import com.music.vivi.constants.PureBlackKey
 import com.music.vivi.constants.PureBlackMiniPlayerKey
 import com.music.vivi.constants.SelectedThemeColorKey
+import com.music.vivi.constants.ThemePaletteStyleKey
 import com.music.vivi.ui.theme.DefaultThemeColor
+import com.music.vivi.ui.theme.toPaletteStyle
 import com.music.vivi.ui.theme.vivimusicTheme
 import com.music.vivi.utils.rememberEnumPreference
 import com.music.vivi.utils.rememberPreference
@@ -147,6 +153,10 @@ fun ThemeSettings(
     val (selectedThemeColorInt, onSelectedThemeColorChange) = rememberPreference(
         SelectedThemeColorKey,
         DefaultThemeColor.toArgb()
+    )
+    val (paletteStyle, onPaletteStyleChange) = rememberEnumPreference(
+        ThemePaletteStyleKey,
+        defaultValue = AppPaletteStyle.TONAL_SPOT
     )
     val (_, onDynamicThemeChange) = rememberPreference(DynamicThemeKey, defaultValue = true)
 
@@ -228,7 +238,8 @@ fun PortraitThemeLayout(
                 .height(160.dp),
             darkMode = darkMode,
             pureBlack = pureBlack,
-            themeColor = selectedThemeColor
+            themeColor = selectedThemeColor,
+            paletteStyle = paletteStyle
         )
 
         Spacer(modifier = Modifier.height(50.dp))
@@ -239,7 +250,9 @@ fun PortraitThemeLayout(
             pureBlack = pureBlack,
             onPureBlackChange = onPureBlackChange,
             selectedThemeColor = selectedThemeColor,
-            onSelectedThemeColorChange = onSelectedThemeColorChange
+            onSelectedThemeColorChange = onSelectedThemeColorChange,
+            paletteStyle = paletteStyle,
+            onPaletteStyleChange = onPaletteStyleChange
         )
 
         Spacer(modifier = Modifier.height(120.dp))
@@ -275,7 +288,8 @@ fun LandscapeThemeLayout(
                     .height(140.dp),
                 darkMode = darkMode,
                 pureBlack = pureBlack,
-                themeColor = selectedThemeColor
+                themeColor = selectedThemeColor,
+                paletteStyle = paletteStyle
             )
         }
 
@@ -292,7 +306,9 @@ fun LandscapeThemeLayout(
                 pureBlack = pureBlack,
                 onPureBlackChange = onPureBlackChange,
                 selectedThemeColor = selectedThemeColor,
-                onSelectedThemeColorChange = onSelectedThemeColorChange
+                onSelectedThemeColorChange = onSelectedThemeColorChange,
+                paletteStyle = paletteStyle,
+                onPaletteStyleChange = onPaletteStyleChange
             )
 
             Spacer(modifier = Modifier.height(80.dp))
@@ -308,10 +324,27 @@ fun ThemeControls(
     pureBlack: Boolean,
     onPureBlackChange: (Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit
+    onSelectedThemeColorChange: (Color) -> Unit,
+    paletteStyle: AppPaletteStyle,
+    onPaletteStyleChange: (AppPaletteStyle) -> Unit
 ) {
     val (dynamicTheme, onDynamicThemeChange) = rememberPreference(DynamicThemeKey, defaultValue = true)
     val isUsingCustomColor = selectedThemeColor != DefaultThemeColor
+    var showPaletteStyleDialog by remember { mutableStateOf(false) }
+
+    if (showPaletteStyleDialog) {
+        EnumDialog(
+            onDismiss = { showPaletteStyleDialog = false },
+            onSelect = {
+                onPaletteStyleChange(it)
+                showPaletteStyleDialog = false
+            },
+            title = stringResource(R.string.palette_style),
+            current = paletteStyle,
+            values = AppPaletteStyle.entries,
+            valueText = { paletteStyleLabel(it) }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -388,6 +421,7 @@ fun ThemeControls(
                                     PaletteItem(
                                         palette = palette,
                                         isSelected = isSelected,
+                                        paletteStyle = paletteStyle,
                                         onClick = { 
                                             val colorToSave = if (isDynamicPalette) DefaultThemeColor else palette.seedColor
                                             onSelectedThemeColorChange(colorToSave) 
@@ -396,6 +430,16 @@ fun ThemeControls(
                                 }
                             }
                         }
+                    )
+                )
+
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.palette),
+                        title = { Text(stringResource(R.string.palette_style)) },
+                        searchKey = R.string.palette_style,
+                        description = { Text(paletteStyleLabel(paletteStyle)) },
+                        onClick = { showPaletteStyleDialog = true }
                     )
                 )
 
@@ -599,9 +643,20 @@ fun ModeCircle(
 }
 
 @Composable
+private fun paletteStyleLabel(style: AppPaletteStyle): String = when (style) {
+    AppPaletteStyle.TONAL_SPOT -> stringResource(R.string.palette_style_tonal_spot)
+    AppPaletteStyle.VIBRANT -> stringResource(R.string.palette_style_vibrant)
+    AppPaletteStyle.EXPRESSIVE -> stringResource(R.string.palette_style_expressive)
+    AppPaletteStyle.RAINBOW -> stringResource(R.string.palette_style_rainbow)
+    AppPaletteStyle.CONTENT -> stringResource(R.string.palette_style_content)
+    AppPaletteStyle.MONOCHROME -> stringResource(R.string.palette_style_monochrome)
+}
+
+@Composable
 fun PaletteItem(
     palette: ThemePalette,
     isSelected: Boolean,
+    paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT,
     onClick: () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
@@ -609,7 +664,11 @@ fun PaletteItem(
     val colorScheme = rememberDynamicColorScheme(
         seedColor = palette.seedColor,
         isDark = isSystemDark,
-        style = if (palette.seedColor.toArgb() == 0xFF000000.toInt()) PaletteStyle.Monochrome else PaletteStyle.TonalSpot
+        style = if (palette.seedColor.toArgb() == 0xFF000000.toInt()) {
+            PaletteStyle.Monochrome
+        } else {
+            paletteStyle.toPaletteStyle()
+        }
     )
     
     // Scale animation on selection
@@ -761,7 +820,8 @@ fun ThemePreviewCard(
     modifier: Modifier = Modifier,
     darkMode: DarkMode,
     pureBlack: Boolean,
-    themeColor: Color
+    themeColor: Color,
+    paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val useDark = when (darkMode) {
@@ -773,7 +833,8 @@ fun ThemePreviewCard(
     vivimusicTheme(
         darkTheme = useDark,
         pureBlack = pureBlack,
-        themeColor = themeColor
+        themeColor = themeColor,
+        paletteStyle = paletteStyle
     ) {
         Card(
             modifier = modifier,

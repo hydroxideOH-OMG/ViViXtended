@@ -198,6 +198,7 @@ import com.music.vivi.constants.LyricsAnimationStyle
 import com.music.vivi.constants.LyricsAnimationStyleKey
 import com.music.vivi.constants.LyricsBoldKey
 import com.music.vivi.constants.LyricsClickKey
+import com.music.vivi.constants.LyricsAccentColorKey
 import com.music.vivi.constants.LyricsPieGlowKey
 import com.music.vivi.constants.LyricsRomanizeAllKey
 import com.music.vivi.constants.LyricsRomanizeArabicKey
@@ -326,6 +327,7 @@ fun Lyrics(
     val lyricsTextPosition by rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
     val lyricsBold by rememberPreference(LyricsBoldKey, true)
     val lyricsPieGlow by rememberPreference(LyricsPieGlowKey, true)
+    val useAccentLyricsColor by rememberPreference(LyricsAccentColorKey, false)
     val changeLyrics by rememberPreference(LyricsClickKey, true)
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
@@ -626,12 +628,11 @@ fun Lyrics(
     }
 
     // Use Material 3 expressive accents and keep glow/text colors unified
-    val expressiveAccent = when (playerBackground) {
-        PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.primary
-        PlayerBackgroundStyle.BLUR, PlayerBackgroundStyle.GRADIENT, PlayerBackgroundStyle.GLOW_ANIMATED, PlayerBackgroundStyle.APPLE_MUSIC, PlayerBackgroundStyle.LIVE_MESH -> {
-            // For animated or processed backgrounds, always use light colors regardless of theme
-            Color.White
-        }
+    val expressiveAccent = if (useAccentLyricsColor || playerBackground == PlayerBackgroundStyle.DEFAULT) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        // For animated or processed backgrounds, default to crisp white unless Accent Color Lyrics is enabled
+        Color.White
     }
     val textColor = expressiveAccent
     val providerTextColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
@@ -2203,7 +2204,7 @@ fun Lyrics(
                                         },
                                     )
 
-                                    val pieGlowColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
+                                    val pieGlowColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT || useAccentLyricsColor) {
                                         effectiveColor
                                     } else {
                                         Color.White
