@@ -6,23 +6,36 @@
 package com.music.vivi.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,13 +43,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.models.WatchEndpoint
@@ -48,23 +65,27 @@ import com.music.vivi.extensions.toMediaItem
 import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.queues.ListQueue
 import com.music.vivi.playback.queues.YouTubeQueue
-import com.music.vivi.ui.component.ChoiceChipsRow
+import com.music.vivi.ui.component.ExpressiveAlbumCarouselCard
+import com.music.vivi.ui.component.ExpressiveArtistCarouselCard
+import com.music.vivi.ui.component.ExpressiveStatsEmptyCard
+import com.music.vivi.ui.component.ExpressiveStatsPeriodFilter
+import com.music.vivi.ui.component.ExpressiveStatsSectionHeader
 import com.music.vivi.ui.component.HideOnScrollFAB
 import com.music.vivi.ui.component.IconButton
-import com.music.vivi.ui.component.LocalAlbumsGrid
-import com.music.vivi.ui.component.LocalArtistsGrid
 import com.music.vivi.ui.component.LocalMenuState
-import com.music.vivi.ui.component.LocalSongsGrid
-import com.music.vivi.ui.component.NavigationTitle
+import com.music.vivi.ui.component.MostPlayedArtistHeroCard
+import com.music.vivi.ui.component.MostPlayedSongHeroCard
+import com.music.vivi.ui.component.RankedSongExpressiveRow
+import com.music.vivi.ui.component.TotalListeningTimeHeroCard
 import com.music.vivi.ui.menu.AlbumMenu
 import com.music.vivi.ui.menu.ArtistMenu
 import com.music.vivi.ui.menu.SongMenu
 import com.music.vivi.ui.utils.backToMain
-import com.music.vivi.utils.joinByBullet
-import com.music.vivi.utils.makeTimeString
 import com.music.vivi.viewmodels.StatsViewModel
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+
+private const val DEFAULT_VISIBLE_SONGS = 10
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -85,10 +106,9 @@ fun StatsScreen(
     val mostPlayedArtists by viewModel.mostPlayedArtists.collectAsState()
     val mostPlayedAlbums by viewModel.mostPlayedAlbums.collectAsState()
     val firstEvent by viewModel.firstEvent.collectAsState()
-    val currentDate = LocalDateTime.now()
+    val currentDate = remember { LocalDateTime.now() }
 
     val totalPlayTime by viewModel.totalPlayTime.collectAsState()
-    val allTimePlayTime by viewModel.allTimePlayTime.collectAsState()
     val uniqueSongsCount by viewModel.uniqueSongsCount.collectAsState()
     val uniqueArtistsCount by viewModel.uniqueArtistsCount.collectAsState()
     val uniqueAlbumsCount by viewModel.uniqueAlbumsCount.collectAsState()
@@ -96,15 +116,19 @@ fun StatsScreen(
     val coroutineScope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
     val selectedOption by viewModel.selectedOption.collectAsState()
+    var showAllSongs by remember { mutableStateOf(false) }
 
-    val weeklyDates =
-        if (currentDate != null && firstEvent != null) {
+    val songById = remember(mostPlayedSongs) {
+        mostPlayedSongs.associateBy { it.id }
+    }
+
+    val weeklyDates = remember(firstEvent, currentDate) {
+        if (firstEvent != null) {
+            val formatter = DateTimeFormatter.ofPattern("dd MMM")
             generateSequence(currentDate) { it.minusWeeks(1) }
                 .takeWhile { it.isAfter(firstEvent?.event?.timestamp?.minusWeeks(1)) }
                 .mapIndexed { index, date ->
                     val endDate = date.plusWeeks(1).minusDays(1).coerceAtMost(currentDate)
-                    val formatter = DateTimeFormatter.ofPattern("dd MMM")
-
                     val startDateFormatted = formatter.format(date)
                     val endDateFormatted = formatter.format(endDate)
 
@@ -113,20 +137,21 @@ fun StatsScreen(
                     val startYear = date.year
                     val endYear = endDate.year
 
-                    val text =
-                        when {
-                            startYear != currentDate.year -> "$startDateFormatted, $startYear - $endDateFormatted, $endYear"
-                            startMonth != endMonth -> "$startDateFormatted - $endDateFormatted"
-                            else -> "${date.dayOfMonth} - $endDateFormatted"
-                        }
+                    val text = when {
+                        startYear != currentDate.year -> "$startDateFormatted, $startYear - $endDateFormatted, $endYear"
+                        startMonth != endMonth -> "$startDateFormatted - $endDateFormatted"
+                        else -> "${date.dayOfMonth} - $endDateFormatted"
+                    }
                     Pair(index, text)
                 }.toList()
         } else {
             emptyList()
         }
+    }
 
-    val monthlyDates =
-        if (currentDate != null && firstEvent != null) {
+    val monthlyDates = remember(firstEvent, currentDate) {
+        if (firstEvent != null) {
+            val formatter = DateTimeFormatter.ofPattern("MMM")
             generateSequence(
                 currentDate.plusMonths(1).withDayOfMonth(1).minusDays(1)
             ) { it.minusMonths(1) }
@@ -138,22 +163,21 @@ fun StatsScreen(
                             ?.withDayOfMonth(1),
                     )
                 }.mapIndexed { index, date ->
-                    val formatter = DateTimeFormatter.ofPattern("MMM")
                     val formattedDate = formatter.format(date)
-                    val text =
-                        if (date.year != currentDate.year) {
-                            "$formattedDate ${date.year}"
-                        } else {
-                            formattedDate
-                        }
+                    val text = if (date.year != currentDate.year) {
+                        "$formattedDate ${date.year}"
+                    } else {
+                        formattedDate
+                    }
                     Pair(index, text)
                 }.toList()
         } else {
             emptyList()
         }
+    }
 
-    val yearlyDates =
-        if (currentDate != null && firstEvent != null) {
+    val yearlyDates = remember(firstEvent, currentDate) {
+        if (firstEvent != null) {
             generateSequence(
                 currentDate
                     .plusYears(1)
@@ -172,163 +196,278 @@ fun StatsScreen(
         } else {
             emptyList()
         }
+    }
+
+    val periodOptions = listOf(
+        OptionStats.CONTINUOUS to stringResource(id = R.string.stats_period_total),
+        OptionStats.WEEKS to stringResource(R.string.weeks),
+        OptionStats.MONTHS to stringResource(R.string.months),
+        OptionStats.YEARS to stringResource(R.string.years),
+    )
+
+    val activeChips = when (selectedOption) {
+        OptionStats.WEEKS -> weeklyDates
+        OptionStats.MONTHS -> monthlyDates
+        OptionStats.YEARS -> yearlyDates
+        OptionStats.CONTINUOUS -> listOf(
+            StatPeriod.ALL.ordinal to stringResource(R.string.filter_all),
+            StatPeriod.WEEK_1.ordinal to pluralStringResource(R.plurals.n_week, 1, 1),
+            StatPeriod.MONTH_1.ordinal to pluralStringResource(R.plurals.n_month, 1, 1),
+            StatPeriod.MONTH_3.ordinal to pluralStringResource(R.plurals.n_month, 3, 3),
+            StatPeriod.MONTH_6.ordinal to pluralStringResource(R.plurals.n_month, 6, 6),
+            StatPeriod.YEAR_1.ordinal to pluralStringResource(R.plurals.n_year, 1, 1),
+        )
+    }
+
+    val hasAnyStats = totalPlayTime > 0L ||
+        mostPlayedSongsStats.isNotEmpty() ||
+        mostPlayedArtists.isNotEmpty() ||
+        mostPlayedAlbums.isNotEmpty()
+
+    val topSong = mostPlayedSongsStats.firstOrNull()
+    val topArtist = mostPlayedArtists.firstOrNull()
+    val maxSongPlayCount = topSong?.songCountListened?.coerceAtLeast(1) ?: 1
+    val visibleSongs = if (showAllSongs) {
+        mostPlayedSongsStats
+    } else {
+        mostPlayedSongsStats.take(DEFAULT_VISIBLE_SONGS)
+    }
+
+    val openSongMenu: (String, Int) -> Unit = { songId, fallbackIndex ->
+        val originalSong = songById[songId] ?: mostPlayedSongs.getOrNull(fallbackIndex)
+        if (originalSong != null) {
+            menuState.show {
+                SongMenu(
+                    originalSong = originalSong,
+                    navController = navController,
+                    onDismiss = menuState::dismiss,
+                )
+            }
+        }
+    }
+
+    val playOrToggleSong: (String, Int) -> Unit = { songId, fallbackIndex ->
+        if (songId == mediaMetadata?.id) {
+            playerConnection.togglePlayPause()
+        } else {
+            val preloadSong = songById[songId] ?: mostPlayedSongs.getOrNull(fallbackIndex)
+            playerConnection.playQueue(
+                YouTubeQueue(
+                    endpoint = WatchEndpoint(songId),
+                    preloadItem = preloadSong?.toMediaMetadata(),
+                ),
+            )
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = lazyListState,
+            horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                 .asPaddingValues(),
-            modifier = Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-            )
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
+                ),
         ) {
-            item(key = "choice_chips") {
-                ChoiceChipsRow(
-                    chips =
-                    when (selectedOption) {
-                        OptionStats.WEEKS -> weeklyDates
-                        OptionStats.MONTHS -> monthlyDates
-                        OptionStats.YEARS -> yearlyDates
-                        OptionStats.CONTINUOUS -> {
-                            listOf(
-                                StatPeriod.ALL.ordinal to stringResource(R.string.filter_all),
-                                StatPeriod.WEEK_1.ordinal to pluralStringResource(
-                                    R.plurals.n_week,
-                                    1,
-                                    1
-                                ),
-                                StatPeriod.MONTH_1.ordinal to pluralStringResource(
-                                    R.plurals.n_month,
-                                    1,
-                                    1
-                                ),
-                                StatPeriod.MONTH_3.ordinal to pluralStringResource(
-                                    R.plurals.n_month,
-                                    3,
-                                    3
-                                ),
-                                StatPeriod.MONTH_6.ordinal to pluralStringResource(
-                                    R.plurals.n_month,
-                                    6,
-                                    6
-                                ),
-                                StatPeriod.YEAR_1.ordinal to pluralStringResource(
-                                    R.plurals.n_year,
-                                    1,
-                                    1
-                                ),
-                            )
+            item(key = "period_filter") {
+                ExpressiveStatsPeriodFilter(
+                    options = periodOptions,
+                    selectedOption = selectedOption,
+                    onOptionSelected = { option ->
+                        showAllSongs = false
+                        viewModel.selectedOption.value = option
+                        viewModel.indexChips.value = if (option == OptionStats.CONTINUOUS) {
+                            StatPeriod.ALL.ordinal
+                        } else {
+                            0
                         }
                     },
-                    options =
-                    listOf(
-                        OptionStats.CONTINUOUS to stringResource(id = R.string.continuous),
-                        OptionStats.WEEKS to stringResource(R.string.weeks),
-                        OptionStats.MONTHS to stringResource(R.string.months),
-                        OptionStats.YEARS to stringResource(R.string.years),
-                    ),
-                    selectedOption = selectedOption,
-                    onSelectionChange = {
-                        viewModel.selectedOption.value = it
-                        viewModel.indexChips.value = if (it == OptionStats.CONTINUOUS) StatPeriod.ALL.ordinal else 0
+                    chips = activeChips,
+                    currentChipValue = indexChips,
+                    onChipSelected = { chipValue ->
+                        showAllSongs = false
+                        viewModel.indexChips.value = chipValue
                     },
-                    currentValue = indexChips,
-                    onValueUpdate = { viewModel.indexChips.value = it },
+                    modifier = Modifier
+                        .widthIn(max = 720.dp)
+                        .padding(top = 8.dp, bottom = 16.dp)
+                        .animateItem(),
                 )
             }
 
-            item(key = "mostPlayedSongs") {
-                NavigationTitle(
-                    title = "${mostPlayedSongsStats.size} ${stringResource(id = R.string.songs)}",
-                    modifier = Modifier.animateItem(),
-                )
+            if (!hasAnyStats) {
+                item(key = "empty_state") {
+                    ExpressiveStatsEmptyCard(
+                        modifier = Modifier
+                            .widthIn(max = 720.dp)
+                            .padding(top = 8.dp)
+                            .animateItem(),
+                    )
+                }
+            } else {
+                item(key = "hero_listening_time") {
+                    TotalListeningTimeHeroCard(
+                        totalPlayTimeMs = totalPlayTime,
+                        uniqueSongsCount = uniqueSongsCount,
+                        uniqueArtistsCount = uniqueArtistsCount,
+                        uniqueAlbumsCount = uniqueAlbumsCount,
+                        modifier = Modifier
+                            .widthIn(max = 720.dp)
+                            .padding(horizontal = 16.dp)
+                            .animateItem(),
+                    )
+                }
 
-                LazyRow(
-                    modifier = Modifier.animateItem(),
-                ) {
-                    itemsIndexed(
-                        items = mostPlayedSongsStats,
-                        key = { _, song -> song.id },
-                    ) { index, song ->
-                        LocalSongsGrid(
-                            title = "${index + 1}. ${song.title}",
-                            subtitle =
-                            joinByBullet(
-                                pluralStringResource(
-                                    R.plurals.n_time,
-                                    song.songCountListened,
-                                    song.songCountListened,
-                                ),
-                                makeTimeString(song.timeListened),
-                            ),
-                            thumbnailUrl = song.thumbnailUrl,
-                            isActive = song.id == mediaMetadata?.id,
+                if (topSong != null) {
+                    item(key = "hero_most_played_song") {
+                        MostPlayedSongHeroCard(
+                            song = topSong,
+                            isActive = topSong.id == mediaMetadata?.id,
                             isPlaying = isPlaying,
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = {
-                                        if (song.id == mediaMetadata?.id) {
-                                            playerConnection.togglePlayPause()
-                                        } else {
-                                            playerConnection.playQueue(
-                                                YouTubeQueue(
-                                                    endpoint = WatchEndpoint(song.id),
-                                                    preloadItem = mostPlayedSongs[index].toMediaMetadata(),
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        menuState.show {
-                                            SongMenu(
-                                                originalSong = mostPlayedSongs[index],
-                                                navController = navController,
-                                                onDismiss = menuState::dismiss,
-                                            )
-                                        }
-                                    },
-                                )
+                            onClick = { playOrToggleSong(topSong.id, 0) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                openSongMenu(topSong.id, 0)
+                            },
+                            modifier = Modifier
+                                .widthIn(max = 720.dp)
+                                .padding(start = 16.dp, end = 16.dp, top = 14.dp)
                                 .animateItem(),
                         )
                     }
                 }
-            }
 
-            item(key = "mostPlayedArtists") {
-                NavigationTitle(
-                    title = "${mostPlayedArtists.size} ${stringResource(id = R.string.artists)}",
-                    modifier = Modifier.animateItem(),
-                )
+                if (topArtist != null) {
+                    item(key = "hero_most_played_artist") {
+                        MostPlayedArtistHeroCard(
+                            artist = topArtist,
+                            onClick = { navController.navigate("artist/${topArtist.id}") },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuState.show {
+                                    ArtistMenu(
+                                        originalArtist = topArtist,
+                                        coroutineScope = coroutineScope,
+                                        onDismiss = menuState::dismiss,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .widthIn(max = 720.dp)
+                                .padding(start = 16.dp, end = 16.dp, top = 14.dp)
+                                .animateItem(),
+                        )
+                    }
+                }
 
-                LazyRow(
-                    modifier = Modifier.animateItem(),
-                ) {
+                if (mostPlayedSongsStats.isNotEmpty()) {
+                    item(key = "section_top_songs_header") {
+                        ExpressiveStatsSectionHeader(
+                            title = stringResource(R.string.stats_top_songs),
+                            count = mostPlayedSongsStats.size,
+                            modifier = Modifier
+                                .widthIn(max = 720.dp)
+                                .padding(top = 24.dp, bottom = 8.dp)
+                                .animateItem(),
+                        )
+                    }
+
                     itemsIndexed(
-                        items = mostPlayedArtists,
-                        key = { _, artist -> artist.id },
-                    ) { index, artist ->
-                        LocalArtistsGrid(
-                            title = "${index + 1}. ${artist.artist.name}",
-                            subtitle =
-                            joinByBullet(
-                                pluralStringResource(
-                                    R.plurals.n_time,
-                                    artist.songCount,
-                                    artist.songCount
-                                ),
-                                makeTimeString(artist.timeListened?.toLong()),
-                            ),
-                            thumbnailUrl = artist.artist.thumbnailUrl,
-                            modifier =
-                            Modifier
-                                .combinedClickable(
-                                    onClick = {
-                                        navController.navigate("artist/${artist.id}")
-                                    },
+                        items = visibleSongs,
+                        key = { _, song -> "ranked_song_${song.id}" },
+                    ) { index, song ->
+                        RankedSongExpressiveRow(
+                            rank = index + 1,
+                            song = song,
+                            maxPlayCount = maxSongPlayCount,
+                            isFirst = index == 0,
+                            isLast = index == visibleSongs.lastIndex,
+                            isActive = song.id == mediaMetadata?.id,
+                            isPlaying = isPlaying,
+                            onClick = { playOrToggleSong(song.id, index) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                openSongMenu(song.id, index)
+                            },
+                            onMenuClick = { openSongMenu(song.id, index) },
+                            modifier = Modifier
+                                .widthIn(max = 720.dp)
+                                .padding(bottom = if (index < visibleSongs.lastIndex) 2.dp else 0.dp)
+                                .animateItem(),
+                        )
+                    }
+
+                    if (mostPlayedSongsStats.size > DEFAULT_VISIBLE_SONGS) {
+                        item(key = "songs_expand_toggle") {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 720.dp)
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { showAllSongs = !showAllSongs },
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                    modifier = Modifier.testTag("stats_songs_expand_toggle"),
+                                ) {
+                                    Text(
+                                        text = if (showAllSongs) {
+                                            stringResource(R.string.show_less_action)
+                                        } else {
+                                            stringResource(R.string.show_all_count, mostPlayedSongsStats.size)
+                                        },
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        painter = painterResource(
+                                            if (showAllSongs) R.drawable.expand_less else R.drawable.expand_more
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (mostPlayedArtists.isNotEmpty()) {
+                    item(key = "section_top_artists_header") {
+                        ExpressiveStatsSectionHeader(
+                            title = stringResource(R.string.top_artists),
+                            count = mostPlayedArtists.size,
+                            modifier = Modifier
+                                .widthIn(max = 720.dp)
+                                .padding(top = 24.dp, bottom = 8.dp)
+                                .animateItem(),
+                        )
+                    }
+
+                    item(key = "section_top_artists_row") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                        ) {
+                            itemsIndexed(
+                                items = mostPlayedArtists,
+                                key = { _, artist -> "artist_${artist.id}" },
+                            ) { index, artist ->
+                                ExpressiveArtistCarouselCard(
+                                    rank = index + 1,
+                                    artist = artist,
+                                    onClick = { navController.navigate("artist/${artist.id}") },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         menuState.show {
@@ -339,64 +478,63 @@ fun StatsScreen(
                                             )
                                         }
                                     },
+                                    modifier = Modifier.animateItem(),
                                 )
+                            }
+                        }
+                    }
+                }
+
+                if (mostPlayedAlbums.isNotEmpty()) {
+                    item(key = "section_top_albums_header") {
+                        ExpressiveStatsSectionHeader(
+                            title = stringResource(R.string.stats_top_albums),
+                            count = mostPlayedAlbums.size,
+                            modifier = Modifier
+                                .widthIn(max = 720.dp)
+                                .padding(top = 24.dp, bottom = 8.dp)
                                 .animateItem(),
                         )
+                    }
+
+                    item(key = "section_top_albums_row") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                        ) {
+                            itemsIndexed(
+                                items = mostPlayedAlbums,
+                                key = { _, album -> "album_${album.id}" },
+                            ) { index, album ->
+                                ExpressiveAlbumCarouselCard(
+                                    rank = index + 1,
+                                    album = album,
+                                    isActive = album.id == mediaMetadata?.album?.id,
+                                    isPlaying = isPlaying,
+                                    onClick = { navController.navigate("album/${album.id}") },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        menuState.show {
+                                            AlbumMenu(
+                                                originalAlbum = album,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            item(key = "mostPlayedAlbums") {
-                NavigationTitle(
-                    title = "${mostPlayedAlbums.size} ${stringResource(id = R.string.albums)}",
-                    modifier = Modifier.animateItem(),
-                )
-
-                if (mostPlayedAlbums.isNotEmpty()) {
-                    LazyRow(
-                        modifier = Modifier.animateItem(),
-                    ) {
-                        itemsIndexed(
-                            items = mostPlayedAlbums,
-                            key = { _, album -> album.id },
-                        ) { index, album ->
-                            LocalAlbumsGrid(
-                                title = "${index + 1}. ${album.album.title}",
-                                subtitle =
-                                joinByBullet(
-                                    pluralStringResource(
-                                        R.plurals.n_time,
-                                        album.songCountListened!!,
-                                        album.songCountListened
-                                    ),
-                                    makeTimeString(album.timeListened),
-                                ),
-                                thumbnailUrl = album.album.thumbnailUrl,
-                                isActive = album.id == mediaMetadata?.album?.id,
-                                isPlaying = isPlaying,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = {
-                                            navController.navigate("album/${album.id}")
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            menuState.show {
-                                                AlbumMenu(
-                                                    originalAlbum = album,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            }
-                                        },
-                                    )
-                                    .animateItem(),
-                            )
-                        }
-                    }
-                }
+            item(key = "bottom_fab_spacer") {
+                Spacer(modifier = Modifier.height(92.dp))
             }
         }
 
@@ -410,15 +548,22 @@ fun StatsScreen(
                     playerConnection.playQueue(
                         ListQueue(
                             title = context.getString(R.string.most_played_songs),
-                            items = mostPlayedSongs.map { it.toMediaMetadata().toMediaItem() }.shuffled()
-                        )
+                            items = mostPlayedSongs.map { it.toMediaMetadata().toMediaItem() }.shuffled(),
+                        ),
                     )
-                }
+                },
             )
         }
 
         TopAppBar(
-            title = { Text(stringResource(R.string.stats)) },
+            title = {
+                Text(
+                    text = stringResource(R.string.stats),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            },
             navigationIcon = {
                 IconButton(
                     onClick = navController::navigateUp,
@@ -431,23 +576,44 @@ fun StatsScreen(
                 }
             },
             actions = {
-                IconButton(
-                    onClick = { navController.navigate("settings/listening_summary") }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 8.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.history),
-                        contentDescription = null,
-                    )
+                    FilledTonalIconButton(
+                        onClick = { navController.navigate("settings/listening_summary") },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                        modifier = Modifier.testTag("stats_listening_summary_button"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.history),
+                            contentDescription = stringResource(R.string.stats_listening_summary_desc),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = { navController.navigate("wrapped") },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        modifier = Modifier.testTag("stats_wrapped_button"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.sparks),
+                            contentDescription = stringResource(R.string.stats_wrapped_desc),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
-                IconButton(
-                    onClick = { navController.navigate("wrapped") }
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.sparks),
-                        contentDescription = null,
-                    )
-                }
-            }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+            ),
         )
     }
 }
