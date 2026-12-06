@@ -7,6 +7,7 @@
 
 package com.music.vivi.ui.screens.setup
 
+import com.music.vivi.constants.AppRepository
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1184,7 +1185,7 @@ fun SetupWizardScreen(
                                             )
                                         },
                                         onClick = {
-                                            uriHandler.safeOpenUri(context, "https://github.com/vivizzz007/vivi-music")
+                                            uriHandler.safeOpenUri(context, AppRepository.GITHUB_URL)
                                         },
                                         isExternalLink = true
                                     ),

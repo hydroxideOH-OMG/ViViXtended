@@ -292,7 +292,7 @@ object LyricsRomanizationHelper {
             .build()
         val request = Request.Builder()
             .url(ENDPOINT)
-            .header("User-Agent", "vivi-music/1.0")
+            .header("User-Agent", "ViViX/1.0")
             .header("Accept", "application/json")
             .post(body)
             .build()

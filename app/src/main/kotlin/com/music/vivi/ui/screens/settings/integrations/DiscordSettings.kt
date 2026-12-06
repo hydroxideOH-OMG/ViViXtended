@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.settings.integrations
 
+import com.music.vivi.constants.AppRepository
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -1173,7 +1174,7 @@ fun DiscordSettings(
                 Surface(
                     onClick = {
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, "https://github.com/vivizzz007/vivi-music".toUri())
+                            Intent(Intent.ACTION_VIEW, AppRepository.GITHUB_URL.toUri())
                         )
                     },
                     shape = RoundedCornerShape(

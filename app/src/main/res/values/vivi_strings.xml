@@ -476,7 +476,7 @@
     <string name="lastfm_now_playing">Send Now Playing</string>
     <string name="lastfm_now_playing_desc">Show your current song on Last.fm</string>
     <string name="last_fm_send_likes">Send Likes/Unlikes</string>
-    <string name="last_fm_send_likes_description">Love/Unlove songs in Last.fm when they are Liked/Unliked in vivimusic</string>
+    <string name="last_fm_send_likes_description">Love/Unlove songs in Last.fm when they are Liked/Unliked in ViViX</string>
     <string name="logging_in">Logging in…</string>
     <string name="view_listening_history">View listening history</string>
     <string name="lastfm_scrobbles_count">%1$s scrobbles</string>
@@ -572,14 +572,14 @@
     <string name="wrapped_total_artists_subtitle">unique artists</string>
     <string name="wrapped_total_songs_title">You listened to</string>
     <string name="wrapped_total_songs_subtitle">unique songs</string>
-    <string name="wrapped_intro_title">vivimusic</string>
+    <string name="wrapped_intro_title">ViViX</string>
     <string name="wrapped_intro_subtitle">it\'s time to see what you\'ve been listening to</string>
     <string name="wrapped_intro_button">let\'s go!</string>
-    <string name="wrapped_end_thanks">Thanks for listening with vivimusic!</string>
+    <string name="wrapped_end_thanks">Thanks for listening with ViViX!</string>
     <string name="wrapped_end_create_playlist">Create Your Wrapped Playlist</string>
     <string name="wrapped_end_creating_playlist">Creating...</string>
     <string name="wrapped_end_playlist_saved">Playlist Saved</string>
-    <string name="wrapped_logo_content_description">vivimusic Logo</string>
+    <string name="wrapped_logo_content_description">ViViX Logo</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">YOUR WRAPPED IS READY!</string>
     <string name="wrapped_ready_subtitle">Time to see what you loved this year.</string>
@@ -664,9 +664,9 @@
     <string name="plays">plays</string>
     <string name="casting_to">Casting to %s</string>
     <string name="progress_percent">Progress %s%%</string>
-    <string name="listening_to_vivimusic">Listening to vivimusic</string>
+    <string name="listening_to_vivimusic">Listening to ViViX</string>
     <string name="listen_on_youtube_music">Listen on YouTube Music</string>
-    <string name="visit_vivimusic">Visit vivimusic</string>
+    <string name="visit_vivimusic">Visit ViViX</string>
     <string name="open">Open</string>
     <string name="failed_to_create_image">Failed to create image: %s</string>
     <string name="copied_title">Copied Title</string>
@@ -683,13 +683,13 @@
     <!-- Widget strings -->
     <string name="album_art">Album art</string>
     <string name="no_song_playing">No song playing</string>
-    <string name="tap_to_open">Tap to open vivimusic</string>
+    <string name="tap_to_open">Tap to open ViViX</string>
     <string name="previous">Previous</string>
     <string name="play_pause">Play/Pause</string>
     <string name="next">Next</string>
     <string name="like">Like</string>
     <string name="not_playing">No song playing</string>
-    <string name="tap_to_play">Tap to open vivimusic</string>
+    <string name="tap_to_play">Tap to open ViViX</string>
     <string name="widget_description">Music player widget with playback controls</string>
     <string name="queue_widget_description">Music player with queue preview</string>
     <string name="turntable_widget_description">Circular music widget with play and like controls</string>
@@ -892,7 +892,7 @@
     <string name="crash_share_logs">Share Logs</string>
     <string name="copy_logs">Copy Logs</string>
     <string name="crash_share_title">Share crash report</string>
-    <string name="crash_report_subject">vivimusic Crash Report</string>
+    <string name="crash_report_subject">ViViX Crash Report</string>
     <string name="crash_close">Close</string>
     <string name="crash_no_log">No crash log available</string>
 
@@ -947,7 +947,7 @@
     <string name="delete_from_history">Delete from history</string>
     <string name="re_listen">Re-listen</string>
     <string name="hold_to_recognize">Hold search icon to recognize music</string>
-    <string name="play_on_app">Play on vivimusic</string>
+    <string name="play_on_app">Play on ViViX</string>
     <string name="recognized_track">Recognized Track</string>
 
     <!-- CSV Import Strings -->
@@ -999,9 +999,9 @@
     <string name="discord_rpc_preview">Rich Presence Preview</string>
     <string name="discord_presence">Presence</string>
     <string name="discord_connect_description">Sign in with Discord to share what you\'re listening to</string>
-    <string name="discord_playing_vivimusic">Playing vivimusic</string>
-    <string name="discord_watching_vivimusic">Watching vivimusic</string>
-    <string name="discord_competing_vivimusic">Competing in vivimusic</string>
+    <string name="discord_playing_vivimusic">Playing ViViX</string>
+    <string name="discord_watching_vivimusic">Watching ViViX</string>
+    <string name="discord_competing_vivimusic">Competing in ViViX</string>
     <string name="discord_activity_name">Activity name</string>
     <string name="discord_activity_name_description">Custom name for the activity (leave empty for default)</string>
     <string name="discord_advanced_mode">Advanced mode</string>
@@ -1184,7 +1184,7 @@
     <string name="disabled">Disabled</string>
 
     <!-- Setup Wizard / Onboarding -->
-    <string name="setting_up_vivimusic">Setting up ViviMusic…</string>
+    <string name="setting_up_vivimusic">Setting up ViViX…</string>
     <string name="skip">Skip</string>
 
     <!-- Data Saver -->
@@ -1288,7 +1288,7 @@
     <!-- Setup Wizard -->
     <string name="setup_welcome_hi_there">Hi there</string>
     <string name="setup_welcome_title">Welcome to</string>
-    <string name="setup_welcome_app_name">ViviMusic</string>
+    <string name="setup_welcome_app_name">ViViX</string>
     <string name="setup_welcome_tagline">Stream, download and play your favourite music with zero ads.</string>
     <string name="setup_btn_get_started">Get started</string>
     <string name="setup_btn_apply">Apply</string>
@@ -1296,7 +1296,7 @@
     <string name="setup_choose_language_desc">You can change this later in settings.</string>
     <string name="setup_permissions_title">Permissions</string>
     <string name="setup_permissions_highlight">required</string>
-    <string name="setup_permissions_desc">ViviMusic needs these to keep you updated. You can change them any time in system settings.</string>
+    <string name="setup_permissions_desc">ViViX needs these to keep you updated. You can change them any time in system settings.</string>
     <string name="setup_permission_notifications_title">Notifications</string>
     <string name="setup_permission_notifications_desc">Release alerts and app news.</string>
     <string name="setup_permission_install_title">Install unknown apps</string>
@@ -1306,7 +1306,7 @@
     <string name="setup_community_title">Join our community</string>
     <string name="setup_community_desc">Connect with us, discuss releases, get announcements, or explore the open source code.</string>
     <string name="setup_community_telegram_desc">Chat with the community and get instant updates</string>
-    <string name="setup_community_website_desc">Learn more about ViviMusic features and releases</string>
+    <string name="setup_community_website_desc">Learn more about ViViX features and releases</string>
     <string name="setup_btn_start_listening">Start listening</string>
     <string name="setup_all_set_title">You\'re all set!</string>
     <string name="setup_all_set_desc">Everything is configured and ready. Enjoy pure, uninterrupted music.</string>

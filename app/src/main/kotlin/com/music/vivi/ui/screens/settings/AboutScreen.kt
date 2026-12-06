@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.settings
 
+import com.music.vivi.constants.AppRepository
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -158,7 +159,7 @@ fun AboutScreen(
                 },
                 trailingContent = {
                     androidx.compose.material3.IconButton(
-                        onClick = { uriHandler.safeOpenUri(context, "https://github.com/vivizzz007/vivi-music") },
+                        onClick = { uriHandler.safeOpenUri(context, AppRepository.GITHUB_URL) },
                         colors = IconButtonDefaults.iconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer
                         )
@@ -262,7 +263,7 @@ fun AboutScreen(
                             Text("...")
                         }
                     },
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/vivizzz007/vivi-music") },
+                    onClick = { uriHandler.safeOpenUri(context, AppRepository.GITHUB_URL) },
                     isExternalLink = true
                 ),
                 Material3SettingsItem(
@@ -329,7 +330,7 @@ fun AboutScreen(
                     icon = painterResource(R.drawable.license_vivi),
                     title = { Text(stringResource(R.string.license)) },
                     searchKey = R.string.license,
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/vivizzz007/vivi-music/blob/main/LICENSE") },
+                    onClick = { uriHandler.safeOpenUri(context, AppRepository.LICENSE_URL) },
                     isExternalLink = true
                 ),
             )

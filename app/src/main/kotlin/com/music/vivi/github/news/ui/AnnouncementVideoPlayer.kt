@@ -74,7 +74,7 @@ fun AnnouncementVideoPlayer(
 
     val httpDataSourceFactory = remember {
         DefaultHttpDataSource.Factory()
-            .setUserAgent("Mozilla/5.0 (Linux; Android) ViviMusic/1.0")
+            .setUserAgent("Mozilla/5.0 (Linux; Android) ViViX/1.0")
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20000)
             .setReadTimeoutMs(20000)

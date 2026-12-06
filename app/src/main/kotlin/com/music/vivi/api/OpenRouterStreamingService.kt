@@ -5,6 +5,7 @@
 
 package com.music.vivi.api
 
+import com.music.vivi.constants.AppRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -120,8 +121,8 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                     }
                 }
                 .addHeader("Content-Type", "application/json")
-                .addHeader("HTTP-Referer", "https://github.com/CryptoLiveApp/vivimusic")
-                .addHeader("X-Title", "vivimusic")
+                .addHeader("HTTP-Referer", AppRepository.GITHUB_URL)
+                .addHeader("X-Title", AppRepository.APP_DISPLAY_NAME)
                 .post(jsonBody.toString().toRequestBody(JSON))
                 .build()
 
