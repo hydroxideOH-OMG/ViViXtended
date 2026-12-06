@@ -29,7 +29,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,6 +114,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -163,7 +163,6 @@ import com.music.vivi.ui.menu.QueueMenu
 import com.music.vivi.ui.menu.SelectionMediaMetadataMenu
 import com.music.vivi.ui.screens.CommentSheet
 import com.music.vivi.ui.utils.ShowMediaInfo
-import com.music.vivi.ui.utils.isScrollingUp
 import com.music.vivi.ui.utils.nonBouncyLayoutSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
@@ -380,8 +379,23 @@ fun Queue(
         },
         collapsedContent = {
             if (useNewPlayerDesign) {
+                val queueShape = remember {
+                    RoundedCornerShape(
+                        topStart = 50.dp, bottomStart = 50.dp,
+                        topEnd = 8.dp, bottomEnd = 8.dp
+                    )
+                }
+                val middleShape = remember { RoundedCornerShape(8.dp) }
+                val repeatShape = remember {
+                    RoundedCornerShape(
+                        topStart = 8.dp, bottomStart = 8.dp,
+                        topEnd = 50.dp, bottomEnd = 50.dp
+                    )
+                }
+                val shuffleModeEnabledInside by playerConnection.shuffleModeEnabled.collectAsState()
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -390,118 +404,101 @@ fun Queue(
                                 WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                             ),
                         )
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
-                    val isDefaultSurface = playerBackground == PlayerBackgroundStyle.DEFAULT
-                    val toolbarColor = if (isDefaultSurface) {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    } else {
-                        Color.Black.copy(alpha = 0.28f)
-                    }
-                    val toolbarBorder = if (isDefaultSurface) {
-                        null
-                    } else {
-                        BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f))
-                    }
-                    val shuffleModeEnabledInside by playerConnection.shuffleModeEnabled.collectAsState()
-
-                    Surface(
-                        shape = CircleShape,
-                        color = toolbarColor,
-                        border = toolbarBorder,
-                        shadowElevation = if (isDefaultSurface) 2.dp else 0.dp,
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .height(52.dp)
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState())
                             .animateContentSize(nonBouncyLayoutSpec(reducedMotion))
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 6.dp)
-                        ) {
-                            PlayerToolbarActionButton(
-                                icon = R.drawable.queue_music,
-                                contentDescription = stringResource(R.string.queue),
-                                onClick = { state.expandSoft() },
-                                isActive = false,
-                                textButtonColor = textButtonColor,
-                                iconButtonColor = iconButtonColor,
-                                playerBackground = playerBackground
-                            )
+                        PlayerToolbarActionButton(
+                            icon = R.drawable.queue_music,
+                            contentDescription = stringResource(R.string.queue),
+                            onClick = { state.expandSoft() },
+                            isActive = false,
+                            shape = queueShape,
+                            textButtonColor = textButtonColor,
+                            iconButtonColor = iconButtonColor,
+                            playerBackground = playerBackground
+                        )
 
-                            PlayerToolbarActionButton(
-                                icon = R.drawable.timer,
-                                contentDescription = stringResource(R.string.sleep_timer),
-                                onClick = {
-                                    if (sleepTimerEnabled) {
-                                        playerConnection.service.sleepTimer.clear()
-                                    } else {
-                                        showSleepTimerDialog = true
-                                    }
-                                },
-                                isActive = sleepTimerEnabled,
-                                enabled = !isListenTogetherGuest,
-                                text = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else null,
-                                textButtonColor = textButtonColor,
-                                iconButtonColor = iconButtonColor,
-                                playerBackground = playerBackground
-                            )
+                        PlayerToolbarActionButton(
+                            icon = R.drawable.timer,
+                            contentDescription = stringResource(R.string.sleep_timer),
+                            onClick = {
+                                if (sleepTimerEnabled) {
+                                    playerConnection.service.sleepTimer.clear()
+                                } else {
+                                    showSleepTimerDialog = true
+                                }
+                            },
+                            isActive = sleepTimerEnabled,
+                            enabled = !isListenTogetherGuest,
+                            shape = middleShape,
+                            text = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else null,
+                            textButtonColor = textButtonColor,
+                            iconButtonColor = iconButtonColor,
+                            playerBackground = playerBackground
+                        )
 
-                            PlayerToolbarActionButton(
-                                icon = R.drawable.lyrics,
-                                contentDescription = stringResource(R.string.lyrics),
-                                onClick = { onToggleLyrics() },
-                                isActive = showInlineLyrics,
-                                textButtonColor = textButtonColor,
-                                iconButtonColor = iconButtonColor,
-                                playerBackground = playerBackground
-                            )
+                        PlayerToolbarActionButton(
+                            icon = R.drawable.shuffle,
+                            contentDescription = stringResource(R.string.shuffle),
+                            onClick = {
+                                playerConnection.player.shuffleModeEnabled = !shuffleModeEnabledInside
+                            },
+                            isActive = shuffleModeEnabledInside,
+                            enabled = !isListenTogetherGuest,
+                            shape = middleShape,
+                            textButtonColor = textButtonColor,
+                            iconButtonColor = iconButtonColor,
+                            playerBackground = playerBackground
+                        )
 
-                            if (showCommentButton) {
-                                PlayerToolbarActionButton(
-                                    icon = R.drawable.chat_msg,
-                                    contentDescription = stringResource(R.string.comments),
-                                    onClick = { showCommentSheet = true },
-                                    isActive = showCommentSheet,
-                                    textButtonColor = textButtonColor,
-                                    iconButtonColor = iconButtonColor,
-                                    playerBackground = playerBackground
-                                )
-                            }
+                        PlayerToolbarActionButton(
+                            icon = R.drawable.lyrics,
+                            contentDescription = stringResource(R.string.lyrics),
+                            onClick = { onToggleLyrics() },
+                            isActive = showInlineLyrics,
+                            shape = middleShape,
+                            textButtonColor = textButtonColor,
+                            iconButtonColor = iconButtonColor,
+                            playerBackground = playerBackground
+                        )
 
+                        if (showCommentButton) {
                             PlayerToolbarActionButton(
-                                icon = R.drawable.shuffle,
-                                contentDescription = stringResource(R.string.shuffle),
-                                onClick = {
-                                    playerConnection.player.shuffleModeEnabled = !shuffleModeEnabledInside
-                                },
-                                isActive = shuffleModeEnabledInside,
-                                enabled = !isListenTogetherGuest,
-                                textButtonColor = textButtonColor,
-                                iconButtonColor = iconButtonColor,
-                                playerBackground = playerBackground
-                            )
-
-                            PlayerToolbarActionButton(
-                                icon = when (repeatMode) {
-                                    Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                                    Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                                    else -> R.drawable.repeat
-                                },
-                                contentDescription = stringResource(R.string.repeat),
-                                onClick = {
-                                    playerConnection.player.toggleRepeatMode()
-                                },
-                                isActive = repeatMode != Player.REPEAT_MODE_OFF,
-                                enabled = !isListenTogetherGuest,
+                                icon = R.drawable.chat_msg,
+                                contentDescription = stringResource(R.string.comments),
+                                onClick = { showCommentSheet = true },
+                                isActive = showCommentSheet,
+                                shape = middleShape,
                                 textButtonColor = textButtonColor,
                                 iconButtonColor = iconButtonColor,
                                 playerBackground = playerBackground
                             )
                         }
+
+                        PlayerToolbarActionButton(
+                            icon = when (repeatMode) {
+                                Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                                Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                else -> R.drawable.repeat
+                            },
+                            contentDescription = stringResource(R.string.repeat),
+                            onClick = {
+                                playerConnection.player.toggleRepeatMode()
+                            },
+                            isActive = repeatMode != Player.REPEAT_MODE_OFF,
+                            enabled = !isListenTogetherGuest,
+                            shape = repeatShape,
+                            textButtonColor = textButtonColor,
+                            iconButtonColor = iconButtonColor,
+                            playerBackground = playerBackground
+                        )
                     }
 
                     val moreInteractionSource = remember { MutableInteractionSource() }
@@ -533,19 +530,11 @@ fun Queue(
                         interactionSource = moreInteractionSource,
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = if (isDefaultSurface) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                textButtonColor
-                            },
-                            contentColor = if (isDefaultSurface) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                iconButtonColor
-                            }
+                            containerColor = textButtonColor,
+                            contentColor = iconButtonColor
                         ),
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(42.dp)
                             .graphicsLayer {
                                 scaleX = moreScale
                                 scaleY = moreScale
@@ -1010,8 +999,7 @@ fun Queue(
             }
 
             Box(modifier = Modifier.weight(1f)) {
-                val isListScrollingUp = lazyListState.isScrollingUp()
-                val showBottomToolbar = !inSelectMode && (isListScrollingUp || !lazyListState.canScrollBackward)
+                val showBottomToolbar = !inSelectMode
 
                 LazyColumn(
                     state = lazyListState,
@@ -1522,7 +1510,7 @@ private fun QueueToolbarButton(
 }
 
 /**
- * Circular M3 FloatingToolbar item with unboxed resting state and tonal pill active fill.
+ * Connected bottom-left player action button with invariant segment shape across active/inactive states.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1532,6 +1520,7 @@ private fun PlayerToolbarActionButton(
     onClick: () -> Unit,
     isActive: Boolean,
     enabled: Boolean = true,
+    shape: Shape,
     text: String? = null,
     textButtonColor: Color,
     iconButtonColor: Color,
@@ -1549,29 +1538,26 @@ private fun PlayerToolbarActionButton(
     )
 
     val isDefaultSurface = playerBackground == PlayerBackgroundStyle.DEFAULT
-    val activeContainerColor = if (isDefaultSurface) {
+    val inactiveContainerColor = if (isDefaultSurface) {
         MaterialTheme.colorScheme.secondaryContainer
+    } else if (textButtonColor == Color.White) {
+        Color.White.copy(alpha = 0.18f)
     } else {
-        textButtonColor
-    }
-    val activeContentColor = if (isDefaultSurface) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        iconButtonColor
+        textButtonColor.copy(alpha = 0.24f)
     }
     val inactiveContentColor = if (isDefaultSurface) {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MaterialTheme.colorScheme.onSecondaryContainer
     } else {
-        Color.White.copy(alpha = 0.88f)
+        Color.White
     }
 
     val containerColor by animateColorAsState(
-        targetValue = if (isActive) activeContainerColor else Color.Transparent,
+        targetValue = if (isActive) textButtonColor else inactiveContainerColor,
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "playerToolbarContainer"
     )
     val contentTint by animateColorAsState(
-        targetValue = if (isActive) activeContentColor else inactiveContentColor,
+        targetValue = if (isActive) iconButtonColor else inactiveContentColor,
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "playerToolbarTint"
     )
@@ -1579,7 +1565,7 @@ private fun PlayerToolbarActionButton(
     Box(
         modifier = Modifier
             .height(48.dp)
-            .widthIn(min = 40.dp)
+            .widthIn(min = 42.dp)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -1597,9 +1583,9 @@ private fun PlayerToolbarActionButton(
     ) {
         Box(
             modifier = Modifier
-                .height(40.dp)
-                .widthIn(min = 40.dp)
-                .clip(CircleShape)
+                .height(42.dp)
+                .widthIn(min = 42.dp)
+                .clip(shape)
                 .background(containerColor)
                 .indication(
                     interactionSource = interactionSource,
@@ -1623,7 +1609,7 @@ private fun PlayerToolbarActionButton(
                 Icon(
                     painter = painterResource(id = icon),
                     contentDescription = null,
-                    modifier = Modifier.size(21.dp),
+                    modifier = Modifier.size(22.dp),
                     tint = contentTint
                 )
             }
