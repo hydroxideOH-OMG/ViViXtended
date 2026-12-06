@@ -157,6 +157,7 @@ import com.music.vivi.ui.menu.SelectionMediaMetadataMenu
 import com.music.vivi.ui.screens.CommentSheet
 import com.music.vivi.ui.utils.ShowMediaInfo
 import com.music.vivi.ui.utils.isScrollingUp
+import com.music.vivi.ui.utils.nonBouncyLayoutSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
 import com.music.vivi.utils.listItemShape
@@ -1414,7 +1415,7 @@ fun Queue(
                         WindowInsets.systemBars
                             .asPaddingValues()
                             .calculateBottomPadding(),
-                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
+                    animationSpec = nonBouncyLayoutSpec(reducedMotion),
                     label = "queueSnackbarBottomPadding"
                 )
 
@@ -1422,7 +1423,7 @@ fun Queue(
                     hostState = snackbarHostState,
                     modifier =
                     Modifier
-                        .padding(bottom = snackbarBottomPadding)
+                        .padding(bottom = snackbarBottomPadding.coerceAtLeast(0.dp))
                         .align(Alignment.BottomCenter),
                 )
             }
