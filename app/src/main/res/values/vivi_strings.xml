@@ -1394,4 +1394,8 @@
     <string name="palette_style_monochrome">Monochrome</string>
     <string name="accent_color_lyrics">Accent color lyrics</string>
     <string name="accent_color_lyrics_desc">Use the Material primary theme color for lyrics text</string>
+
+    <!-- ViViX M3e Player Fullscreen -->
+    <string name="player_fullscreen_enter">Full screen lyrics</string>
+    <string name="player_fullscreen_exit">Exit full screen</string>
 </resources>

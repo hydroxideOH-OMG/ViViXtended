@@ -587,6 +587,7 @@ fun Thumbnail(
 /**
  * Header component showing "Now Playing" and queue/album title.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThumbnailHeader(
     queueTitle: String?,
@@ -622,10 +623,14 @@ private fun ThumbnailHeader(
                     color = textColor
                 )
             }
+            val motionScheme = MaterialTheme.motionScheme
             val playingFrom = albumTitle ?: queueTitle // Prioritize album title
             androidx.compose.animation.AnimatedContent(
                 targetState = playingFrom,
-                transitionSpec = { androidx.compose.animation.fadeIn() togetherWith androidx.compose.animation.fadeOut() },
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
+                        androidx.compose.animation.fadeOut(motionScheme.defaultEffectsSpec())
+                },
                 label = "NowPlayingAnimation"
             ) { text ->
                 if (!text.isNullOrBlank()) {

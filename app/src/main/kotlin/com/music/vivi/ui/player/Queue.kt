@@ -9,8 +9,10 @@ import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
@@ -28,6 +30,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,6 +108,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboard
@@ -148,6 +153,7 @@ import com.music.vivi.ui.menu.QueueMenu
 import com.music.vivi.ui.menu.SelectionMediaMetadataMenu
 import com.music.vivi.ui.screens.CommentSheet
 import com.music.vivi.ui.utils.ShowMediaInfo
+import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
 import com.music.vivi.utils.listItemShape
 import com.music.vivi.utils.makeTimeString
@@ -360,32 +366,31 @@ fun Queue(
         },
         collapsedContent = {
             if (useNewPlayerDesign) {
-                // New design
+                val motionScheme = MaterialTheme.motionScheme
+                val reducedMotion = rememberReducedMotion()
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 30.dp, vertical = 12.dp)
+                        .padding(horizontal = 24.dp, vertical = 10.dp)
                         .windowInsetsPadding(
                             WindowInsets.systemBars.only(
                                 WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                             ),
                         ),
                 ) {
-                    val buttonSize = 42.dp
-                    val iconSize = 24.dp
+                    val buttonSize = 36.dp
+                    val iconSize = 18.dp
                     val queueShape = RoundedCornerShape(
-                        topStart = 50.dp, bottomStart = 50.dp,
-                        topEnd = 3.dp, bottomEnd = 3.dp
+                        topStart = 18.dp, bottomStart = 18.dp,
+                        topEnd = 6.dp, bottomEnd = 6.dp
                     )
-                    val middleShape = RoundedCornerShape(3.dp)
+                    val middleShape = RoundedCornerShape(6.dp)
                     val repeatShape = RoundedCornerShape(
-                        topStart = 3.dp, bottomStart = 3.dp,
-                        topEnd = 50.dp, bottomEnd = 50.dp
+                        topStart = 6.dp, bottomStart = 6.dp,
+                        topEnd = 18.dp, bottomEnd = 18.dp
                     )
-
-//                    Spacer(modifier = Modifier.weight(1f))
 
                     PlayerQueueButton(
                         icon = R.drawable.queue_music,
@@ -466,7 +471,6 @@ fun Queue(
                         playerBackground = playerBackground
                     )
 
-
                     PlayerQueueButton(
                         icon = when (repeatMode) {
                             Player.REPEAT_MODE_ALL -> R.drawable.repeat
@@ -489,12 +493,27 @@ fun Queue(
 
                     Spacer(modifier = Modifier.weight(1f))
 
+                    val moreInteractionSource = remember { MutableInteractionSource() }
+                    val isMorePressed by moreInteractionSource.collectIsPressedAsState()
+                    val moreScale by animateFloatAsState(
+                        targetValue = if (!reducedMotion && isMorePressed) 0.92f else 1f,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                        label = "moreButtonPressScale"
+                    )
+
                     Box(
                         modifier = Modifier
                             .size(buttonSize)
+                            .graphicsLayer {
+                                scaleX = moreScale
+                                scaleY = moreScale
+                            }
                             .clip(CircleShape)
                             .background(textButtonColor)
-                            .clickable {
+                            .clickable(
+                                interactionSource = moreInteractionSource,
+                                indication = androidx.compose.material3.ripple(),
+                            ) {
                                 menuState.show {
                                     PlayerMenu(
                                         mediaMetadata = mediaMetadata,
@@ -515,7 +534,7 @@ fun Queue(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.more_vert),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.more_options),
                             modifier = Modifier.size(iconSize),
                             tint = iconButtonColor
                         )
@@ -1376,6 +1395,7 @@ fun Queue(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerQueueButton(
     icon: Int,
@@ -1391,57 +1411,89 @@ private fun PlayerQueueButton(
     textBackgroundColor: Color,
     playerBackground: PlayerBackgroundStyle
 ) {
-    val buttonModifier = Modifier
-        .clip(shape)
-        .clickable(enabled = enabled, onClick = onClick)
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
-    val alphaFactor = if (enabled) 1f else 0.35f
+    val pressScale by animateFloatAsState(
+        targetValue = if (!reducedMotion && enabled && isPressed) 0.92f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "playerQueueButtonScale"
+    )
 
-    val appliedModifier = if (isActive) {
-        modifier.then(buttonModifier.background(textButtonColor)).alpha(alphaFactor)
-    } else {
-        modifier.then(
-            buttonModifier.border(
-                width = 1.dp,
-                color = textButtonColor.copy(alpha = 0.3f),
-                shape = shape
-            )
-        ).alpha(alphaFactor)
+    val inactiveContainerColor = when (playerBackground) {
+        PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.surfaceContainerHighest
+        PlayerBackgroundStyle.BLUR,
+        PlayerBackgroundStyle.GRADIENT,
+        PlayerBackgroundStyle.GLOW_ANIMATED,
+        PlayerBackgroundStyle.APPLE_MUSIC,
+        PlayerBackgroundStyle.LIVE_MESH -> Color.White.copy(alpha = 0.14f)
     }
 
+    val containerColor by animateColorAsState(
+        targetValue = if (isActive) textButtonColor else inactiveContainerColor,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "playerQueueButtonContainer"
+    )
+
+    val inactiveContentTint = when (playerBackground) {
+        PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.onSurfaceVariant
+        PlayerBackgroundStyle.BLUR,
+        PlayerBackgroundStyle.GRADIENT,
+        PlayerBackgroundStyle.GLOW_ANIMATED,
+        PlayerBackgroundStyle.APPLE_MUSIC,
+        PlayerBackgroundStyle.LIVE_MESH -> Color.White.copy(alpha = 0.92f)
+    }
+
+    val contentTint by animateColorAsState(
+        targetValue = if (isActive) iconButtonColor else inactiveContentTint,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "playerQueueButtonTint"
+    )
+
+    val alphaFactor = if (enabled) 1f else 0.38f
+
     Box(
-        modifier = appliedModifier,
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .background(containerColor)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
+            .alpha(alphaFactor),
         contentAlignment = Alignment.Center
     ) {
         if (text != null) {
             Text(
                 text = text,
-                color = iconButtonColor.copy(alpha = if (enabled) 1f else 0.6f),
-                fontSize = 10.sp,
+                color = contentTint,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
                     .basicMarquee()
             )
         } else {
-            val baseTint = if (isActive) {
-                iconButtonColor
-            } else {
-                when (playerBackground) {
-                    PlayerBackgroundStyle.BLUR, PlayerBackgroundStyle.GRADIENT, PlayerBackgroundStyle.GLOW_ANIMATED, PlayerBackgroundStyle.APPLE_MUSIC, PlayerBackgroundStyle.LIVE_MESH ->
-                        Color.White
-                    PlayerBackgroundStyle.DEFAULT ->
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                }
-            }
-            val finalTint = if (enabled) baseTint else baseTint.copy(alpha = 0.5f)
             Icon(
                 painter = painterResource(id = icon),
                 contentDescription = null,
                 modifier = Modifier.size(iconSize),
-                tint = finalTint
+                tint = contentTint
             )
         }
     }
