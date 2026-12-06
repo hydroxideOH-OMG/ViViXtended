@@ -1398,4 +1398,7 @@
     <!-- ViViX M3e Player Fullscreen -->
     <string name="player_fullscreen_enter">Full screen lyrics</string>
     <string name="player_fullscreen_exit">Exit full screen</string>
+
+    <!-- ViViX Queue Tab Redesign -->
+    <string name="collapse_queue">Back to player</string>
 </resources>
