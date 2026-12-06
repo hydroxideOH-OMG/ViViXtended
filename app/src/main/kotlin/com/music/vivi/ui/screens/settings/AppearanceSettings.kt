@@ -79,6 +79,7 @@ import com.music.vivi.constants.ListenTogetherInTopBarKey
 import com.music.vivi.constants.LyricsAnimationStyle
 import com.music.vivi.constants.LyricsAnimationStyleKey
 import com.music.vivi.constants.LyricsBoldKey
+import com.music.vivi.constants.LyricsPieGlowKey
 import com.music.vivi.constants.LyricsTextPositionKey
 import com.music.vivi.constants.PlayerBackgroundStyle
 import com.music.vivi.constants.PlayerBackgroundStyleKey
@@ -287,6 +288,7 @@ fun AppearanceSettings(
         defaultValue = LyricsAnimationStyle.VIVIMUSIC_1
     )
     val (lyricsBold, onLyricsBoldChange) = rememberPreference(LyricsBoldKey, defaultValue = true)
+    val (lyricsPieGlow, onLyricsPieGlowChange) = rememberPreference(LyricsPieGlowKey, defaultValue = true)
     val (swipeLyrics, onSwipeLyricsChange) = rememberPreference(SwipeLyricsKey, defaultValue = false)
     val (enableLyricsThumbnailPlayPause, onEnableLyricsThumbnailPlayPauseChange) = rememberPreference(EnableLyricsThumbnailPlayPauseKey, defaultValue = false)
 
@@ -511,6 +513,10 @@ fun AppearanceSettings(
                 when (it) {
                     LyricsAnimationStyle.VIVIMUSIC_1 -> stringResource(R.string.vivimusic_1)
                     LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
+                    LyricsAnimationStyle.PIE_BOUNCY -> stringResource(R.string.lyrics_animation_pie_bouncy)
+                    LyricsAnimationStyle.PIE_SWIPE -> stringResource(R.string.lyrics_animation_pie_swipe)
+                    LyricsAnimationStyle.PIE_SIGNATURE -> stringResource(R.string.lyrics_animation_pie_signature)
+                    LyricsAnimationStyle.PIEXPRESSIVE -> stringResource(R.string.lyrics_animation_piexpressive)
                 }
             }
         )
@@ -1635,6 +1641,10 @@ fun AppearanceSettings(
                             when (lyricsAnimationStyle) {
                                 LyricsAnimationStyle.VIVIMUSIC_1 -> stringResource(R.string.vivimusic_1)
                                 LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
+                                LyricsAnimationStyle.PIE_BOUNCY -> stringResource(R.string.lyrics_animation_pie_bouncy)
+                                LyricsAnimationStyle.PIE_SWIPE -> stringResource(R.string.lyrics_animation_pie_swipe)
+                                LyricsAnimationStyle.PIE_SIGNATURE -> stringResource(R.string.lyrics_animation_pie_signature)
+                                LyricsAnimationStyle.PIEXPRESSIVE -> stringResource(R.string.lyrics_animation_piexpressive)
                             }
                         )
                     },
@@ -1661,6 +1671,28 @@ fun AppearanceSettings(
                         )
                     },
                     onClick = { onLyricsBoldChange(!lyricsBold) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text(stringResource(R.string.lyrics_pie_glow)) },
+                    searchKey = R.string.lyrics_pie_glow,
+                    description = { Text(stringResource(R.string.lyrics_pie_glow_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = lyricsPieGlow,
+                            onCheckedChange = onLyricsPieGlowChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (lyricsPieGlow) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onLyricsPieGlowChange(!lyricsPieGlow) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),

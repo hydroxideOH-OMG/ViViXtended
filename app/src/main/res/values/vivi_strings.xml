@@ -543,6 +543,10 @@
     <string name="apple_music_lyrics_blur_desc">Apply blur to inactive lyrics lines for a premium focus effect</string>
     <string name="lyrics_v2_fluid">Lyrics V2 (Fluid)</string>
     <string name="lyrics_animation_metro">MetroLyrics</string>
+    <string name="lyrics_animation_pie_bouncy">PieBouncy</string>
+    <string name="lyrics_animation_pie_swipe">PieSwipe</string>
+    <string name="lyrics_animation_pie_signature">PieSignature</string>
+    <string name="lyrics_animation_piexpressive">Piexpressive</string>
     <string name="lyrics_text_size">Lyrics text size</string>
     <string name="lyrics_line_spacing">Lyrics line spacing</string>
     <string name="album_art_for">Album art for %s</string>
@@ -1143,6 +1147,8 @@
     <string name="custom_font_weight_tap_to_set">Not set (tap to select .ttf / .otf)</string>
     <string name="lyrics_bold">Bold lyrics</string>
     <string name="lyrics_bold_desc">Display lyrics in bold weight</string>
+    <string name="lyrics_pie_glow">Pie lyrics glow</string>
+    <string name="lyrics_pie_glow_desc">Show bloom and aura glow in Pie lyrics styles</string>
     <string name="player_slider_thickness">Player slider thickness</string>
     <string name="player_slider_thickness_desc">Adjust the track thickness of the player seek bar</string>
 

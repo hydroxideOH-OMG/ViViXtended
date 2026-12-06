@@ -541,6 +541,7 @@ val SwipeLyricsKey = booleanPreferencesKey("swipeLyrics")
 val EnableLyricsThumbnailPlayPauseKey = booleanPreferencesKey("enableLyricsThumbnailPlayPause")
 val LyricsTextPositionKey = stringPreferencesKey("lyricsTextPosition")
 val LyricsBoldKey = booleanPreferencesKey("lyricsBold")
+val LyricsPieGlowKey = booleanPreferencesKey("lyricsPieGlow")
 val LyricsClickKey = booleanPreferencesKey("lyricsClick")
 val LyricsScrollKey = booleanPreferencesKey("lyricsScrollKey")
 val LyricsRomanizeJapaneseKey = booleanPreferencesKey("lyricsRomanizeJapanese")
@@ -582,6 +583,20 @@ val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 enum class LyricsAnimationStyle {
     VIVIMUSIC_1,
     METRO_LYRICS,
+    PIE_BOUNCY,
+    PIE_SWIPE,
+    PIE_SIGNATURE,
+    PIEXPRESSIVE,
+    ;
+
+    val isViviStyleFamily: Boolean
+        get() = this != METRO_LYRICS
+
+    val isPieStyle: Boolean
+        get() = when (this) {
+            PIE_BOUNCY, PIE_SWIPE, PIE_SIGNATURE, PIEXPRESSIVE -> true
+            VIVIMUSIC_1, METRO_LYRICS -> false
+        }
 }
 
 val PlayerVolumeKey = floatPreferencesKey("playerVolume")

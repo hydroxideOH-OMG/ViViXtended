@@ -143,6 +143,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -150,13 +151,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.style.ResolvedTextDirection
 import com.music.vivi.ui.player.lyricsanimation.CharGrowth
 import com.music.vivi.ui.player.lyricsanimation.GLOW_RADIUS
 import com.music.vivi.ui.player.lyricsanimation.GrowingWord
 import com.music.vivi.ui.player.lyricsanimation.DUET_LANE
 import com.music.vivi.ui.player.lyricsanimation.LyricAlignment
 import com.music.vivi.ui.player.lyricsanimation.MIN_GAP_MS
+import com.music.vivi.ui.player.lyricsanimation.PieLineTransformState
 import com.music.vivi.ui.player.lyricsanimation.computeLineAlignments
 import com.music.vivi.ui.player.lyricsanimation.PHASE_AFTER
 import com.music.vivi.ui.player.lyricsanimation.PHASE_BEFORE
@@ -165,9 +166,18 @@ import com.music.vivi.ui.player.lyricsanimation.InstrumentalCookieIndicator
 import com.music.vivi.ui.player.lyricsanimation.UNSUNG_ALPHA
 import com.music.vivi.ui.player.lyricsanimation.ViviLyricLine
 import com.music.vivi.ui.player.lyricsanimation.WORD_RISE
-import com.music.vivi.ui.player.lyricsanimation.WIPE_FEATHER
+import com.music.vivi.ui.player.lyricsanimation.charHorizontalBounds
+import com.music.vivi.ui.player.lyricsanimation.collectVisualLineWords
 import com.music.vivi.ui.player.lyricsanimation.containsComplexIndicOrSeaScript
 import com.music.vivi.ui.player.lyricsanimation.containsRtlScript
+import com.music.vivi.ui.player.lyricsanimation.isLineRtl
+import com.music.vivi.ui.player.lyricsanimation.pieAnimatesUntilMs
+import com.music.vivi.ui.player.lyricsanimation.pieFrontierBeam
+import com.music.vivi.ui.player.lyricsanimation.pieGlowWords
+import com.music.vivi.ui.player.lyricsanimation.pieRevealedChars
+import com.music.vivi.ui.player.lyricsanimation.pieStyleSpecFor
+import com.music.vivi.ui.player.lyricsanimation.pieSweepTo
+import com.music.vivi.ui.player.lyricsanimation.pieTransformWords
 import com.music.vivi.ui.player.lyricsanimation.toViviLyricLine
 import com.music.vivi.ui.player.lyricsanimation.withInstrumentalGaps
 import com.music.vivi.ui.player.lyricsanimation.isInstrumental
@@ -188,6 +198,7 @@ import com.music.vivi.constants.LyricsAnimationStyle
 import com.music.vivi.constants.LyricsAnimationStyleKey
 import com.music.vivi.constants.LyricsBoldKey
 import com.music.vivi.constants.LyricsClickKey
+import com.music.vivi.constants.LyricsPieGlowKey
 import com.music.vivi.constants.LyricsRomanizeAllKey
 import com.music.vivi.constants.LyricsRomanizeArabicKey
 import com.music.vivi.constants.LyricsRomanizeAsMainKey
@@ -314,6 +325,7 @@ fun Lyrics(
 
     val lyricsTextPosition by rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
     val lyricsBold by rememberPreference(LyricsBoldKey, true)
+    val lyricsPieGlow by rememberPreference(LyricsPieGlowKey, true)
     val changeLyrics by rememberPreference(LyricsClickKey, true)
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
@@ -336,6 +348,7 @@ fun Lyrics(
     val romanizeArabicLyrics by rememberPreference(LyricsRomanizeArabicKey, true)
     val romanizeUrduLyrics by rememberPreference(LyricsRomanizeUrduKey, true)
     val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.VIVIMUSIC_1)
+    val pieStyleSpec = remember(lyricsAnimationStyle) { pieStyleSpecFor(lyricsAnimationStyle) }
     val lyricsTextSize = 24f
     val lyricsLineSpacing = 1.3f
     
@@ -954,7 +967,7 @@ fun Lyrics(
             val lookUpIndex = if (isLyricsProviderShown) safeTarget + 1 else safeTarget
             val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lookUpIndex }
             if (itemInfo != null) {
-                if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1) {
+                if (lyricsAnimationStyle.isViviStyleFamily) {
                     val viewportHeight = lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.viewportStartOffset
                     val anchor = lazyListState.layoutInfo.viewportStartOffset + (viewportHeight * anchorRatio).toInt()
                     val itemCenter = itemInfo.offset + itemInfo.size / 2
@@ -993,7 +1006,7 @@ fun Lyrics(
     }
 
     LaunchedEffect(currentLineIndex, lastPreviewTime, initialScrollDone, isAutoScrollEnabled, lyricsAnimationStyle) {
-        if (lyricsAnimationStyle == LyricsAnimationStyle.METRO_LYRICS || lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1) return@LaunchedEffect
+        if (lyricsAnimationStyle == LyricsAnimationStyle.METRO_LYRICS || lyricsAnimationStyle.isViviStyleFamily) return@LaunchedEffect
         if (!isSynced) return@LaunchedEffect
         if (isAutoScrollEnabled) {
         if((currentLineIndex == 0 && shouldScrollToFirstLine) || !initialScrollDone) {
@@ -1511,7 +1524,7 @@ fun Lyrics(
             )
 
             val displayLines = remember(lines, lyricsAnimationStyle, isSynced) {
-                if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1 && isSynced) {
+                if (lyricsAnimationStyle.isViviStyleFamily && isSynced) {
                     lines.filterNot { it === LyricsEntry.HEAD_LYRICS_ENTRY }.withInstrumentalGaps()
                 } else {
                     lines
@@ -1542,7 +1555,7 @@ fun Lyrics(
             }
             val focusLine = if (leadLine >= 0) leadLine else scrollLine
 
-            var run by remember(displayLines) { mutableStateOf(ScrollRun(0, 0f, LYRIC_SETTLE_MS)) }
+            var run by remember(displayLines) { mutableStateOf(ScrollRun(0, 0f, pieStyleSpec.settleMs, pieStyleSpec.staggerSteps)) }
             val since = remember(displayLines) { mutableFloatStateOf(0f) }
             LaunchedEffect(run.id) {
                 if (run.id == 0) return@LaunchedEffect
@@ -1555,8 +1568,8 @@ fun Lyrics(
 
             var placed by remember(currentSong?.id) { mutableStateOf(false) }
 
-            LaunchedEffect(focusLine, showLyrics, isAutoScrollEnabled, isPlaying, displayLines, anchorRatio, isLyricsProviderShown) {
-                if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1 &&
+            LaunchedEffect(focusLine, showLyrics, isAutoScrollEnabled, isPlaying, displayLines, anchorRatio, isLyricsProviderShown, lyricsAnimationStyle) {
+                if (lyricsAnimationStyle.isViviStyleFamily &&
                     isSynced && isAutoScrollEnabled && showLyrics && focusLine >= 0 && focusLine in displayLines.indices
                 ) {
                     snapshotFlow { lazyListState.layoutInfo }.first {
@@ -1582,7 +1595,7 @@ fun Lyrics(
                             val span = scrollLead(displayLines, lyricClock.longValue).toInt()
                             val distance = anchorDistance(visible.offset, visible.size)
                             if (kotlin.math.abs(distance) > 4) {
-                                run = ScrollRun(run.id + 1, distance, span)
+                                run = ScrollRun(run.id + 1, distance, span, pieStyleSpec.staggerSteps)
                                 lazyListState.animateScrollBy(
                                     value = distance,
                                     animationSpec = tween(durationMillis = span, easing = LYRIC_EASING)
@@ -1598,7 +1611,7 @@ fun Lyrics(
                                     if (kotlin.math.abs(distance) > 4) {
                                         lazyListState.animateScrollBy(
                                             value = distance,
-                                            animationSpec = tween(durationMillis = LYRIC_SETTLE_MS, easing = LYRIC_EASING)
+                                            animationSpec = tween(durationMillis = pieStyleSpec.settleMs, easing = LYRIC_EASING)
                                         )
                                     }
                                 }
@@ -1610,9 +1623,9 @@ fun Lyrics(
             LazyColumn(
             state = lazyListState,
             verticalArrangement = Arrangement.spacedBy(
-                if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1) 6.dp else 0.dp
+                if (lyricsAnimationStyle.isViviStyleFamily) 6.dp else 0.dp
             ),
-            contentPadding = if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1) {
+            contentPadding = if (lyricsAnimationStyle.isViviStyleFamily) {
                 PaddingValues(
                     top = totalMaxHeight * anchorRatio,
                     bottom = totalMaxHeight * (1f - anchorRatio),
@@ -1700,7 +1713,7 @@ fun Lyrics(
                     key = { index, item -> "$index-${item.time}" } // Add stable key
                 ) { index, item ->
                     val isSelected = selectedIndices.contains(index)
-                    if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1) {
+                    if (lyricsAnimationStyle.isViviStyleFamily) {
                         val romanizedText by item.romanizedTextFlow.collectAsState()
                         val transcribedText by item.transcribedTextFlow.collectAsState()
                         val effectivePronunciationText = if (hasActiveTranscriptions && !transcribedText.isNullOrBlank()) {
@@ -1732,38 +1745,40 @@ fun Lyrics(
                         val offset = if (scrollLine < 0) 0 else index - scrollLine
                         val distanceFromCurrent = kotlin.math.abs(offset)
                         val sung = offset < 0
-                        val step = distanceFromCurrent.coerceAtMost(LINE_FALLOFF_ALPHA_PHONE.lastIndex)
+                        val falloffAlphas = pieStyleSpec.lineFalloffAlphas
+                        val falloffBlurs = pieStyleSpec.lineFalloffBlurs
+                        val step = distanceFromCurrent.coerceAtMost(falloffAlphas.lastIndex)
 
                         val tail by animateFloatAsState(
-                            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+                            targetValue = if (sung) 1f else pieStyleSpec.unsungAlpha,
                             label = "lyricTail_$index",
                         )
 
                         val targetBlur = when {
                             !isSynced || !isAutoScrollEnabled || isActive || isSelectionModeActive -> 0.dp
-                            else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)]
+                            else -> falloffBlurs[step.coerceAtMost(falloffBlurs.lastIndex)]
                         }
 
                         val animatedBlur by animateDpAsState(
                             targetValue = targetBlur,
-                            animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                            animationSpec = tween(pieStyleSpec.settleMs, easing = LYRIC_EASING),
                             label = "lyricBlur"
                         )
 
                         val targetAlpha = when {
                             !isSynced || (isSelectionModeActive && isSelected) -> 1f
                             isActive -> 1f
-                            else -> LINE_FALLOFF_ALPHA_PHONE[step]
+                            else -> falloffAlphas[step]
                         }
 
                         val animatedAlpha by animateFloatAsState(
                             targetValue = targetAlpha,
-                            animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                            animationSpec = tween(pieStyleSpec.settleMs, easing = LYRIC_EASING),
                             label = "lyricAlpha"
                         )
 
                         val behind = if (run.delta >= 0f) index - focusLine else focusLine - index
-                        val staggerDelay = behind.coerceIn(0, STAGGER_STEPS) * STAGGER_FRACTION * run.durationMs
+                        val staggerDelay = behind.coerceIn(0, pieStyleSpec.staggerSteps) * STAGGER_FRACTION * run.durationMs
                         val staggerModifier = Modifier.graphicsLayer {
                             translationY = if (staggerDelay <= 0f) {
                                 0f
@@ -1781,21 +1796,35 @@ fun Lyrics(
 
                         val scale by animateFloatAsState(
                             targetValue = when {
-                                pressed -> PRESSED_SCALE
-                                isActive -> 1f
-                                else -> INACTIVE_SCALE
+                                pressed -> pieStyleSpec.pressedScale
+                                isActive -> pieStyleSpec.activeLineScale
+                                else -> pieStyleSpec.inactiveLineScale
                             },
                             animationSpec = tween(
-                                durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
+                                durationMillis = if (pressed) 120 else pieStyleSpec.settleMs,
                                 easing = LYRIC_EASING,
                             ),
                             label = "lyricScale"
                         )
 
+                        val isGlowEnabled = !pieStyleSpec.isPie || lyricsPieGlow
+
                         val glow by animateFloatAsState(
-                            targetValue = if (isActive) GLOW_ALPHA else 0f,
-                            animationSpec = tween(durationMillis = 420),
+                            targetValue = if (isActive && isGlowEnabled) pieStyleSpec.primaryGlowAlpha else 0f,
+                            animationSpec = tween(durationMillis = if (pieStyleSpec.isPie) 320 else 420),
                             label = "lyricGlow"
+                        )
+
+                        val secondaryGlow by animateFloatAsState(
+                            targetValue = if (isActive && isGlowEnabled) pieStyleSpec.secondaryGlowAlpha else 0f,
+                            animationSpec = tween(durationMillis = 420),
+                            label = "lyricSecondaryGlow"
+                        )
+
+                        val frontierGlow by animateFloatAsState(
+                            targetValue = if (isActive && isGlowEnabled) pieStyleSpec.frontierGlintAlpha else 0f,
+                            animationSpec = tween(durationMillis = 260),
+                            label = "lyricFrontierGlow"
                         )
 
                         val alignEnd = isDuet && lineAlignments.getOrNull(index) == LyricAlignment.End
@@ -1828,7 +1857,7 @@ fun Lyrics(
                                     color = expressiveAccent,
                                     lineAlpha = animatedAlpha,
                                     blurRadius = animatedBlur,
-                                    glowRoom = GLOW_ROOM,
+                                    glowRoom = pieStyleSpec.glowRoomDp,
                                     alignment = agentAlignment,
                                     modifier = staggerModifier,
                                     onSeek = {
@@ -1854,6 +1883,12 @@ fun Lyrics(
                             else -> TransformOrigin(0f, 0.5f)
                         }
 
+                        val isComplexOrRtlItem = remember(mainText, subText) {
+                            mainText.containsRtlScript() ||
+                                mainText.containsComplexIndicOrSeaScript() ||
+                                (subText?.let { it.containsRtlScript() || it.containsComplexIndicOrSeaScript() } == true)
+                        }
+
                         val itemModifier = Modifier
                             .fillMaxWidth()
                             .padding(
@@ -1865,6 +1900,9 @@ fun Lyrics(
                                 this.scaleY = scale
                                 this.transformOrigin = transformOrigin
                                 this.alpha = animatedAlpha
+                                if (isComplexOrRtlItem && animatedAlpha < 0.999f) {
+                                    this.compositingStrategy = CompositingStrategy.Offscreen
+                                }
                                 // translationY lives on the outer Box so it doesn't fight
                                 // AnimatedVisibility's expandVertically clip region
                             }
@@ -1960,13 +1998,20 @@ fun Lyrics(
                             if (lyricLine.isWordSynced) {
                                 var layout by remember(lyricLine.text) { mutableStateOf<TextLayoutResult?>(null) }
                                 val growth = remember { CharGrowth() }
+                                val pieLineState = remember { PieLineTransformState() }
+                                val glintLayerPaint = remember { Paint() }
 
-                                val phase = remember(lyricLine, lyricClock) {
+                                val lineAnimatesUntil = remember(lyricLine, pieStyleSpec) {
+                                    if (pieStyleSpec.isPie) pieAnimatesUntilMs(lyricLine, pieStyleSpec)
+                                    else lyricLine.animatesUntilMs
+                                }
+
+                                val phase = remember(lyricLine, lyricClock, lineAnimatesUntil) {
                                     derivedStateOf(structuralEqualityPolicy()) {
                                         val now = lyricClock.value
                                         when {
                                             now < lyricLine.animatesFromMs -> PHASE_BEFORE
-                                            now > lyricLine.animatesUntilMs -> PHASE_AFTER
+                                            now > lineAnimatesUntil -> PHASE_AFTER
                                             else -> PHASE_MOVING
                                         }
                                     }
@@ -1976,11 +2021,11 @@ fun Lyrics(
                                     when (phase.value) {
                                         PHASE_MOVING -> lyricClock.value
                                         PHASE_BEFORE -> lyricLine.animatesFromMs - 1
-                                        else -> lyricLine.animatesUntilMs + 1
+                                        else -> lineAnimatesUntil + 1
                                     }
                                 }
 
-                                val room = Modifier.padding(GLOW_ROOM)
+                                val room = Modifier.padding(pieStyleSpec.glowRoomDp)
 
                                 val riseAgainst: (Modifier) -> Modifier = { inner ->
                                     Modifier
@@ -1988,12 +2033,22 @@ fun Lyrics(
                                             val measured = layout
                                             if (measured == null || lyricLine.words.isEmpty()) {
                                                 drawContent()
+                                            } else if (pieStyleSpec.isPie) {
+                                                pieTransformWords(
+                                                    layout = measured,
+                                                    line = lyricLine,
+                                                    positionMs = drawnAt(),
+                                                    inset = pieStyleSpec.glowRoomDp.toPx(),
+                                                    spec = pieStyleSpec,
+                                                    textAlign = agentTextAlign,
+                                                    state = pieLineState,
+                                                )
                                             } else {
                                                 riseWith(
                                                     layout = measured,
                                                     line = lyricLine,
                                                     positionMs = drawnAt(),
-                                                    inset = GLOW_ROOM.toPx(),
+                                                    inset = pieStyleSpec.glowRoomDp.toPx(),
                                                     peak = WORD_RISE.toPx(),
                                                     growth = growth,
                                                 )
@@ -2008,13 +2063,16 @@ fun Lyrics(
                                         position >= lyricLine.endMs -> drawContent()
                                         position <= lyricLine.animatesFromMs -> Unit
                                         else -> layout?.let {
-                                            sweepTo(
+                                            pieSweepTo(
                                                 layout = it,
                                                 line = lyricLine,
                                                 positionMs = position,
-                                                revealedChars = lyricLine.revealedChars(position),
+                                                revealedChars = lyricLine.pieRevealedChars(position, pieStyleSpec.sweepExponent),
                                                 spans = lyricLine.sweepSpans,
                                                 feather = isActive,
+                                                wipeFeatherPx = pieStyleSpec.wipeFeatherDp.toPx(),
+                                                maxOverhangPadPx = pieStyleSpec.maxOverhangPadDp.toPx(),
+                                                sweepExponent = pieStyleSpec.sweepExponent,
                                             )
                                         }
                                     }
@@ -2059,9 +2117,16 @@ fun Lyrics(
                                     platformStyle = if (isComplexOrRtlLyric) PlatformTextStyle(includeFontPadding = true) else null,
                                 )
 
-                                val effectiveColor = if (isPureBacking) lineTextColor.copy(alpha = BACKING_ALPHA) else lineTextColor
+                                val backingAlpha = if (isPureBacking) BACKING_ALPHA else 1f
+                                val effectiveColor = if (isComplexOrRtlLyric) {
+                                    lineTextColor
+                                } else if (isPureBacking) {
+                                    lineTextColor.copy(alpha = BACKING_ALPHA)
+                                } else {
+                                    lineTextColor
+                                }
 
-                                val styledAnnotatedText = remember(lyricLine.text, isPureBacking, effectiveColor) {
+                                val styledAnnotatedText = remember(lyricLine.text, isPureBacking, effectiveColor, isComplexOrRtlLyric) {
                                     if (isPureBacking) {
                                         AnnotatedString(lyricLine.text)
                                     } else {
@@ -2076,7 +2141,7 @@ fun Lyrics(
                                                         SpanStyle(
                                                             fontSize = BACKING_FONT_SIZE,
                                                             fontStyle = FontStyle.Italic,
-                                                            color = effectiveColor.copy(alpha = BACKING_ALPHA)
+                                                            color = if (isComplexOrRtlLyric) effectiveColor else effectiveColor.copy(alpha = BACKING_ALPHA)
                                                         ),
                                                         match.range.first,
                                                         match.range.last + 1
@@ -2087,7 +2152,7 @@ fun Lyrics(
                                     }
                                 }
 
-                                val styledUnlitAnnotatedText = remember(lyricLine.text, isPureBacking, effectiveColor, tail) {
+                                val styledUnlitAnnotatedText = remember(lyricLine.text, isPureBacking, effectiveColor, tail, isComplexOrRtlLyric) {
                                     if (isPureBacking) {
                                         AnnotatedString(lyricLine.text)
                                     } else {
@@ -2102,7 +2167,7 @@ fun Lyrics(
                                                         SpanStyle(
                                                             fontSize = BACKING_FONT_SIZE,
                                                             fontStyle = FontStyle.Italic,
-                                                            color = effectiveColor.copy(alpha = tail * 0.45f)
+                                                            color = if (isComplexOrRtlLyric) effectiveColor else effectiveColor.copy(alpha = tail * 0.45f)
                                                         ),
                                                         match.range.first,
                                                         match.range.last + 1
@@ -2118,65 +2183,171 @@ fun Lyrics(
                                     contentAlignment = boxAlignment,
                                 ) {
                                     // 1. Dim background unlit layer
+                                    // Complex/Devanagari scripts render opaquely into an Offscreen buffer before alpha
+                                    // so overlapping shirorekha letter joins never double-composite into dots.
                                     Text(
                                         text = styledUnlitAnnotatedText,
                                         style = lyricStyle,
-                                        color = effectiveColor.copy(alpha = tail),
+                                        color = if (isComplexOrRtlLyric) lineTextColor else effectiveColor.copy(alpha = tail),
                                         textAlign = agentTextAlign,
                                         onTextLayout = { layout = it },
-                                        modifier = riseAgainst(room),
+                                        modifier = if (isComplexOrRtlLyric) {
+                                            Modifier
+                                                .graphicsLayer {
+                                                    compositingStrategy = CompositingStrategy.Offscreen
+                                                    alpha = tail * backingAlpha
+                                                }
+                                                .then(riseAgainst(room))
+                                        } else {
+                                            riseAgainst(room)
+                                        },
                                     )
 
-                                    // 2. Blooming layer on held notes
+                                    val pieGlowColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
+                                        effectiveColor
+                                    } else {
+                                        Color.White
+                                    }
+
+                                    // 2a. Secondary soft outer white veil (Piexpressive)
+                                    if (pieStyleSpec.isPie && secondaryGlow > 0.01f && pieStyleSpec.secondaryGlowRadiusDp > 0.dp) {
+                                        Text(
+                                            text = styledAnnotatedText,
+                                            style = lyricStyle,
+                                            color = pieGlowColor,
+                                            textAlign = agentTextAlign,
+                                            modifier = Modifier
+                                                .graphicsLayer { alpha = secondaryGlow * backingAlpha }
+                                                .blur(pieStyleSpec.secondaryGlowRadiusDp, BlurredEdgeTreatment.Unbounded)
+                                                .drawWithContent {
+                                                    val measured = layout ?: return@drawWithContent
+                                                    val pos = drawnAt()
+                                                    pieGlowWords(
+                                                        layout = measured,
+                                                        line = lyricLine,
+                                                        positionMs = pos,
+                                                        inset = pieStyleSpec.glowRoomDp.toPx(),
+                                                        spec = pieStyleSpec,
+                                                        textAlign = agentTextAlign,
+                                                        state = pieLineState,
+                                                        layerPaint = glintLayerPaint,
+                                                    )
+                                                }
+                                                .then(room),
+                                        )
+                                    }
+
+                                    // 2b. Primary soft white word glow layer
                                     if (glow > 0.01f) {
                                         Text(
                                             text = styledAnnotatedText,
                                             style = lyricStyle,
-                                            color = effectiveColor,
+                                            color = if (pieStyleSpec.isPie) pieGlowColor else effectiveColor,
+                                            textAlign = agentTextAlign,
+                                            modifier = if (pieStyleSpec.isPie) {
+                                                Modifier
+                                                    .graphicsLayer { alpha = glow * backingAlpha }
+                                                    .blur(pieStyleSpec.primaryGlowRadiusDp, BlurredEdgeTreatment.Unbounded)
+                                                    .drawWithContent {
+                                                        val measured = layout ?: return@drawWithContent
+                                                        val pos = drawnAt()
+                                                        pieGlowWords(
+                                                            layout = measured,
+                                                            line = lyricLine,
+                                                            positionMs = pos,
+                                                            inset = pieStyleSpec.glowRoomDp.toPx(),
+                                                            spec = pieStyleSpec,
+                                                            textAlign = agentTextAlign,
+                                                            state = pieLineState,
+                                                            layerPaint = glintLayerPaint,
+                                                        )
+                                                    }
+                                                    .then(room)
+                                            } else {
+                                                Modifier
+                                                    .graphicsLayer { alpha = glow * backingAlpha }
+                                                    .blur(pieStyleSpec.primaryGlowRadiusDp, BlurredEdgeTreatment.Unbounded)
+                                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                                    .drawWithContent {
+                                                        val measured = layout ?: return@drawWithContent
+                                                        val pos = drawnAt()
+                                                        glowGrown(
+                                                            layout = measured,
+                                                            line = lyricLine,
+                                                            positionMs = pos,
+                                                            inset = pieStyleSpec.glowRoomDp.toPx(),
+                                                            peak = WORD_RISE.toPx(),
+                                                            growth = growth,
+                                                        )
+                                                    }
+                                                    .then(room)
+                                            },
+                                        )
+                                    }
+
+                                    // 2c. Dedicated bright moving white light edge (PieSwipe)
+                                    if (pieStyleSpec.isPie && frontierGlow > 0.01f && pieStyleSpec.frontierGlintWidthDp > 0.dp) {
+                                        Text(
+                                            text = styledAnnotatedText,
+                                            style = lyricStyle,
+                                            color = pieGlowColor,
                                             textAlign = agentTextAlign,
                                             modifier = Modifier
-                                                .graphicsLayer { alpha = glow }
-                                                .blur(GLOW_RADIUS, BlurredEdgeTreatment.Unbounded)
-                                                .then(room)
-                                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                                .graphicsLayer { alpha = frontierGlow * backingAlpha }
+                                                .blur(pieStyleSpec.frontierGlintBlurDp, BlurredEdgeTreatment.Unbounded)
                                                 .drawWithContent {
                                                     val measured = layout ?: return@drawWithContent
-                                                    glowGrown(
+                                                    val pos = drawnAt()
+                                                    pieFrontierBeam(
                                                         layout = measured,
                                                         line = lyricLine,
-                                                        positionMs = drawnAt(),
-                                                        inset = GLOW_ROOM.toPx(),
-                                                        peak = WORD_RISE.toPx(),
-                                                        growth = growth,
+                                                        positionMs = pos,
+                                                        inset = pieStyleSpec.glowRoomDp.toPx(),
+                                                        spec = pieStyleSpec,
+                                                        revealedChars = lyricLine.pieRevealedChars(pos, pieStyleSpec.sweepExponent),
+                                                        textAlign = agentTextAlign,
+                                                        state = pieLineState,
+                                                        layerPaint = glintLayerPaint,
                                                     )
-                                                },
+                                                }
+                                                .then(room),
                                         )
                                     }
 
                                     // 3. Lit layer with progressive sweep
+                                    val litContentModifier = riseAgainst(
+                                        Modifier
+                                            .graphicsLayer {
+                                                compositingStrategy = if (isActive || isComplexOrRtlLyric) {
+                                                    CompositingStrategy.Offscreen
+                                                } else {
+                                                    CompositingStrategy.Auto
+                                                }
+                                            }
+                                            .then(room)
+                                            .then(sweep)
+                                    )
                                     Text(
                                         text = styledAnnotatedText,
                                         style = lyricStyle,
                                         color = effectiveColor,
                                         textAlign = agentTextAlign,
-                                        modifier = riseAgainst(
+                                        modifier = if (isComplexOrRtlLyric && backingAlpha < 0.999f) {
                                             Modifier
                                                 .graphicsLayer {
-                                                    compositingStrategy = if (isActive) {
-                                                        CompositingStrategy.Offscreen
-                                                    } else {
-                                                        CompositingStrategy.Auto
-                                                    }
+                                                    compositingStrategy = CompositingStrategy.Offscreen
+                                                    alpha = backingAlpha
                                                 }
-                                                .then(room)
-                                                .then(sweep)
-                                        ),
+                                                .then(litContentModifier)
+                                        } else {
+                                            litContentModifier
+                                        },
                                     )
                                 }
                             } else {
                                 // ── Non-word-synced line (Apple Music whole sentence highlight) ──────
                                 val sentenceAlpha by animateFloatAsState(
-                                    targetValue = if (!isSynced || isActive) 1f else UNSUNG_ALPHA,
+                                    targetValue = if (!isSynced || isActive) 1f else pieStyleSpec.unsungAlpha,
                                     animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                                     label = "sentenceAlpha"
                                 )
@@ -2208,6 +2379,7 @@ fun Lyrics(
                                     }
                                 }
 
+                                val unsungFloor = pieStyleSpec.unsungAlpha
                                 val lyricStyle = MaterialTheme.typography.headlineLarge.copy(
                                     fontSize = if (isPureBacking) BACKING_FONT_SIZE else if (isSynced) SYNCED_FONT_SIZE else UNSYNCED_FONT_SIZE,
                                     lineHeight = mainLineHeight,
@@ -2218,8 +2390,8 @@ fun Lyrics(
                                     textAlign = agentTextAlign,
                                     textDirection = lyricTextDirection,
                                     platformStyle = if (isComplexOrRtlMain) PlatformTextStyle(includeFontPadding = true) else null,
-                                    shadow = if (sentenceAlpha > UNSUNG_ALPHA) {
-                                        val factor = (sentenceAlpha - UNSUNG_ALPHA) / (1f - UNSUNG_ALPHA)
+                                    shadow = if (sentenceAlpha > unsungFloor && (!pieStyleSpec.isPie || lyricsPieGlow)) {
+                                        val factor = ((sentenceAlpha - unsungFloor) / (1f - unsungFloor).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                                         Shadow(
                                             color = lineTextColor.copy(alpha = 0.5f * factor),
                                             offset = Offset.Zero,
@@ -2228,7 +2400,7 @@ fun Lyrics(
                                     } else null
                                 )
 
-                                val styledAnnotatedMainText = remember(mainText, isPureBacking, lineTextColor, sentenceAlpha, isActive) {
+                                val styledAnnotatedMainText = remember(mainText, isPureBacking, lineTextColor, sentenceAlpha, isActive, isComplexOrRtlMain) {
                                     if (isPureBacking) {
                                         AnnotatedString(mainText)
                                     } else {
@@ -2244,7 +2416,7 @@ fun Lyrics(
                                                         SpanStyle(
                                                             fontSize = BACKING_FONT_SIZE,
                                                             fontStyle = FontStyle.Italic,
-                                                            color = lineTextColor.copy(alpha = adLibAlpha)
+                                                            color = if (isComplexOrRtlMain) lineTextColor else lineTextColor.copy(alpha = adLibAlpha)
                                                         ),
                                                         match.range.first,
                                                         match.range.last + 1
@@ -2255,14 +2427,25 @@ fun Lyrics(
                                     }
                                 }
 
+                                val backingAlphaMain = if (isPureBacking) BACKING_ALPHA else 1f
                                 Text(
                                     text = styledAnnotatedMainText,
                                     style = lyricStyle,
-                                    color = lineTextColor.copy(alpha = sentenceAlpha),
+                                    color = if (isComplexOrRtlMain) lineTextColor else lineTextColor.copy(alpha = sentenceAlpha),
                                     textAlign = agentTextAlign,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(GLOW_ROOM)
+                                        .let { baseMod ->
+                                            if (isComplexOrRtlMain) {
+                                                baseMod.graphicsLayer {
+                                                    compositingStrategy = CompositingStrategy.Offscreen
+                                                    alpha = sentenceAlpha * backingAlphaMain
+                                                }
+                                            } else {
+                                                baseMod
+                                            }
+                                        }
+                                        .padding(pieStyleSpec.glowRoomDp)
                                 )
                             }
 
@@ -2286,10 +2469,20 @@ fun Lyrics(
                                         textDirection = resolveLyricTextDirection(sub),
                                         platformStyle = if (isComplexOrRtlSub) PlatformTextStyle(includeFontPadding = true) else null,
                                     ),
-                                    color = lineTextColor.copy(alpha = SUB_LYRIC_ALPHA),
+                                    color = if (isComplexOrRtlSub) lineTextColor else lineTextColor.copy(alpha = SUB_LYRIC_ALPHA),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = GLOW_ROOM)
+                                        .let { baseMod ->
+                                            if (isComplexOrRtlSub) {
+                                                baseMod.graphicsLayer {
+                                                    compositingStrategy = CompositingStrategy.Offscreen
+                                                    alpha = SUB_LYRIC_ALPHA
+                                                }
+                                            } else {
+                                                baseMod
+                                            }
+                                        }
+                                        .padding(horizontal = pieStyleSpec.glowRoomDp)
                                         .offset(y = -SUB_LYRIC_TUCK)
                                 )
                             }
@@ -2315,10 +2508,20 @@ fun Lyrics(
                                             textDirection = resolveLyricTextDirection(translated),
                                             platformStyle = if (isComplexOrRtlTranslated) PlatformTextStyle(includeFontPadding = true) else null,
                                         ),
-                                        color = lineTextColor.copy(alpha = SUB_LYRIC_ALPHA),
+                                        color = if (isComplexOrRtlTranslated) lineTextColor else lineTextColor.copy(alpha = SUB_LYRIC_ALPHA),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = GLOW_ROOM)
+                                            .let { baseMod ->
+                                                if (isComplexOrRtlTranslated) {
+                                                    baseMod.graphicsLayer {
+                                                        compositingStrategy = CompositingStrategy.Offscreen
+                                                        alpha = SUB_LYRIC_ALPHA
+                                                    }
+                                                } else {
+                                                    baseMod
+                                                }
+                                            }
+                                            .padding(horizontal = pieStyleSpec.glowRoomDp)
                                             .offset(y = -SUB_LYRIC_TUCK)
                                     )
                                 }
@@ -2393,7 +2596,7 @@ fun Lyrics(
                     onClick = {
                         if (selectedIndices.isNotEmpty()) {
                             val sortedIndices = selectedIndices.sorted()
-                            val shareSourceLines = if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1 && isSynced) {
+                            val shareSourceLines = if (lyricsAnimationStyle.isViviStyleFamily && isSynced) {
                                 lines.filterNot { it === LyricsEntry.HEAD_LYRICS_ENTRY }.withInstrumentalGaps()
                             } else {
                                 lines
@@ -2873,8 +3076,13 @@ private val GLOW_ROOM = 10.dp
 private const val STAGGER_STEPS = 3
 private const val STAGGER_FRACTION = 0.06f
 
-private class ScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
-    val spanMs: Float get() = durationMs * (1f + STAGGER_FRACTION * STAGGER_STEPS)
+private class ScrollRun(
+    val id: Int,
+    val delta: Float,
+    val durationMs: Int,
+    val staggerSteps: Int = STAGGER_STEPS,
+) {
+    val spanMs: Float get() = durationMs * (1f + STAGGER_FRACTION * staggerSteps)
 }
 
 private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
@@ -2957,191 +3165,7 @@ private fun scrollLead(lines: List<LyricsEntry>, positionMs: Long): Long {
     return gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS)
 }
 
-// ── Lyrics Canvas Animation Helpers ───────────────────────────────────────────
-
-private data class VisualWordSlice(
-    val wordIndex: Int,
-    val start: Int,
-    val end: Int,
-    val left: Float,
-    val right: Float,
-    val sliceLeft: Float,
-    val sliceRight: Float,
-    val isRtl: Boolean,
-)
-
-private fun TextLayoutResult.isLineRtl(visualLine: Int): Boolean {
-    val textLen = layoutInput.text.length
-    if (textLen == 0) return false
-    val lineStart = getLineStart(visualLine).coerceIn(0, textLen - 1)
-    return getParagraphDirection(lineStart) == ResolvedTextDirection.Rtl
-}
-
-private fun TextLayoutResult.isLineMixedBidi(visualLine: Int): Boolean {
-    val text = layoutInput.text
-    if (text.isEmpty()) return false
-    val lineStart = getLineStart(visualLine)
-    val lineEnd = getLineEnd(visualLine, visibleEnd = true).coerceAtMost(text.length)
-    if (lineStart >= lineEnd) return false
-    val paragraphDir = getParagraphDirection(lineStart.coerceIn(0, text.length - 1))
-    for (i in lineStart until lineEnd) {
-        if (text[i].isWhitespace()) continue
-        if (getBidiRunDirection(i) != paragraphDir) return true
-    }
-    return false
-}
-
-private fun TextLayoutResult.charHorizontalBounds(
-    charOffset: Int,
-    visualLine: Int,
-    inset: Float,
-): Pair<Float, Float>? {
-    val textLen = layoutInput.text.length
-    if (charOffset !in 0 until textLen) return null
-    val lineLeft = getLineLeft(visualLine)
-    val lineRight = getLineRight(visualLine)
-    val box = getBoundingBox(charOffset)
-    val bLeft = minOf(box.left, box.right).coerceIn(lineLeft, lineRight)
-    val bRight = maxOf(box.left, box.right).coerceIn(lineLeft, lineRight)
-    if (bRight > bLeft + 0.25f) {
-        return (bLeft + inset) to (bRight + inset)
-    }
-    val rawFrom = xOn(charOffset, visualLine, inset)
-    val rawTo = xOn(charOffset + 1, visualLine, inset)
-    val left = minOf(rawFrom, rawTo)
-    val right = maxOf(rawFrom, rawTo)
-    return if (right > left + 0.25f) left to right else null
-}
-
-private fun TextLayoutResult.spanVisualBounds(
-    segStart: Int,
-    segEnd: Int,
-    visualLine: Int,
-    inset: Float,
-): Triple<Float, Float, Boolean>? {
-    val textLen = layoutInput.text.length
-    if (textLen == 0 || segStart >= segEnd) return null
-    val lineLeft = getLineLeft(visualLine)
-    val lineRight = getLineRight(visualLine)
-    val lineRtl = isLineRtl(visualLine)
-    val clampedEnd = segEnd.coerceAtMost(textLen)
-
-    var minLeft = Float.POSITIVE_INFINITY
-    var maxRight = Float.NEGATIVE_INFINITY
-    var rtlVotes = 0
-    var ltrVotes = 0
-
-    for (c in segStart until clampedEnd) {
-        if (getLineForOffset(c) != visualLine) continue
-        val ch = layoutInput.text[c]
-        if (!ch.isWhitespace()) {
-            if (getBidiRunDirection(c) == ResolvedTextDirection.Rtl) rtlVotes++ else ltrVotes++
-        }
-        val box = getBoundingBox(c)
-        val bLeft = minOf(box.left, box.right).coerceIn(lineLeft, lineRight)
-        val bRight = maxOf(box.left, box.right).coerceIn(lineLeft, lineRight)
-        if (bRight > bLeft) {
-            if (bLeft < minLeft) minLeft = bLeft
-            if (bRight > maxRight) maxRight = bRight
-        }
-    }
-
-    val runIsRtl = when {
-        rtlVotes > ltrVotes -> true
-        ltrVotes > rtlVotes -> false
-        else -> lineRtl
-    }
-
-    if (minLeft < maxRight) {
-        return Triple(minLeft + inset, maxRight + inset, runIsRtl)
-    }
-
-    val from = xOn(segStart, visualLine, inset)
-    val to = xOn(segEnd, visualLine, inset)
-    val fallbackLeft = minOf(from, to)
-    val fallbackRight = maxOf(from, to)
-    if (fallbackRight > fallbackLeft) {
-        return Triple(fallbackLeft, fallbackRight, runIsRtl)
-    }
-
-    val clusterBox = getBoundingBox(segStart.coerceIn(0, textLen - 1))
-    val cLeft = minOf(clusterBox.left, clusterBox.right).coerceIn(lineLeft, lineRight)
-    val cRight = maxOf(clusterBox.left, clusterBox.right).coerceIn(lineLeft, lineRight)
-    return if (cRight > cLeft) Triple(cLeft + inset, cRight + inset, runIsRtl) else null
-}
-
-private fun TextLayoutResult.collectVisualLineWords(
-    line: ViviLyricLine,
-    visualLine: Int,
-    inset: Float,
-    outerLeft: Float,
-    outerRight: Float,
-    maxOverhangPad: Float,
-): List<VisualWordSlice> {
-    val lineStart = getLineStart(visualLine)
-    val lineEnd = getLineEnd(visualLine, visibleEnd = true)
-    if (lineStart >= lineEnd) return emptyList()
-    val rtl = isLineRtl(visualLine)
-
-    val raw = ArrayList<VisualWordSlice>(line.words.size)
-    for (index in line.words.indices) {
-        val span = line.wordSpans.getOrNull(index) ?: continue
-        val start = maxOf(span.first, lineStart)
-        val end = minOf(span.last + 1, lineEnd)
-        if (start >= end) continue
-        val bounds = spanVisualBounds(start, end, visualLine, inset) ?: continue
-        raw.add(
-            VisualWordSlice(
-                wordIndex = index,
-                start = start,
-                end = end,
-                left = bounds.first,
-                right = bounds.second,
-                sliceLeft = bounds.first,
-                sliceRight = bounds.second,
-                isRtl = bounds.third,
-            )
-        )
-    }
-    if (raw.isEmpty()) return emptyList()
-
-    raw.sortBy { it.left }
-
-    // Expand each word halfway into adjacent inter-word whitespace gaps (capped at maxOverhangPad)
-    // so Devanagari matras and Arabic/Urdu cursive tails stay attached to their word during lift/sweep.
-    val result = ArrayList<VisualWordSlice>(raw.size)
-    for (i in raw.indices) {
-        val cur = raw[i]
-        val prev = raw.getOrNull(i - 1)
-        val next = raw.getOrNull(i + 1)
-
-        val atVisualLeftEdge = if (rtl) cur.end >= lineEnd else cur.start <= lineStart
-        val atVisualRightEdge = if (rtl) cur.start <= lineStart else cur.end >= lineEnd
-
-        val leftPad = if (prev != null) {
-            val gap = (cur.left - prev.right).coerceAtLeast(0f)
-            minOf(gap * 0.5f, maxOverhangPad)
-        } else {
-            0f
-        }
-        val rightPad = if (next != null) {
-            val gap = (next.left - cur.right).coerceAtLeast(0f)
-            minOf(gap * 0.5f, maxOverhangPad)
-        } else {
-            0f
-        }
-
-        val expandedLeft = if (prev == null && atVisualLeftEdge) outerLeft else (cur.left - leftPad).coerceAtLeast(outerLeft)
-        val expandedRight = if (next == null && atVisualRightEdge) outerRight else (cur.right + rightPad).coerceAtMost(outerRight)
-        result.add(
-            cur.copy(
-                sliceLeft = expandedLeft,
-                sliceRight = expandedRight,
-            )
-        )
-    }
-    return result
-}
+// ── Lyrics Canvas Animation Helpers (VIVIMUSIC_1 Lift/Grow) ──────────────────
 
 private fun ContentDrawScope.glowGrown(
     layout: TextLayoutResult,
@@ -3210,7 +3234,7 @@ private fun ContentDrawScope.riseWith(
     val em = layout.layoutInput.style.fontSize.toPx()
     val outerLeft = 0f
     val outerRight = size.width
-    val maxOverhangPad = 6.dp.toPx()
+    val maxOverhangPad = 8.dp.toPx()
 
     for (visualLine in 0 until layout.lineCount) {
         val lineStart = layout.getLineStart(visualLine)
@@ -3318,51 +3342,6 @@ private fun ContentDrawScope.growEach(
     }
 }
 
-private fun TextLayoutResult.xOn(offset: Int, visualLine: Int, inset: Float): Float {
-    val lineStart = getLineStart(visualLine)
-    val lineEndVisible = getLineEnd(visualLine, visibleEnd = true)
-    val lineLeft = getLineLeft(visualLine) + inset
-    val lineRight = getLineRight(visualLine) + inset
-    val rtl = isLineRtl(visualLine)
-
-    return when {
-        offset <= lineStart -> if (rtl) lineRight else lineLeft
-        offset >= lineEndVisible -> if (rtl) lineLeft else lineRight
-        else -> (getHorizontalPosition(offset, usePrimaryDirection = true) + inset)
-            .coerceIn(lineLeft, lineRight)
-    }
-}
-
-/**
- * Returns a monotonic horizontal X for [offset] on [visualLine], interpolating smoothly across
- * multi-code-unit grapheme clusters (e.g., Devanagari consonant + matra or Arabic letter + tashkeel)
- * where consecutive UTF-16 offsets otherwise report identical cursor X positions.
- */
-private fun TextLayoutResult.clusterAwareX(offset: Int, visualLine: Int, inset: Float): Float {
-    val lineStart = getLineStart(visualLine)
-    val lineEndVisible = getLineEnd(visualLine, visibleEnd = true)
-    if (offset <= lineStart || offset >= lineEndVisible) {
-        return xOn(offset, visualLine, inset)
-    }
-    val xAt = xOn(offset, visualLine, inset)
-    val xPrev = xOn(offset - 1, visualLine, inset)
-    if (kotlin.math.abs(xAt - xPrev) > 0.25f) {
-        return xAt
-    }
-
-    var clusterStart = offset - 1
-    while (clusterStart > lineStart && kotlin.math.abs(xOn(clusterStart - 1, visualLine, inset) - xAt) <= 0.25f) {
-        clusterStart--
-    }
-    var clusterEnd = offset + 1
-    while (clusterEnd < lineEndVisible && kotlin.math.abs(xOn(clusterEnd, visualLine, inset) - xAt) <= 0.25f) {
-        clusterEnd++
-    }
-    val xEnd = xOn(clusterEnd, visualLine, inset)
-    val frac = (offset - clusterStart).toFloat() / (clusterEnd - clusterStart).coerceAtLeast(1)
-    return xAt + (xEnd - xAt) * frac
-}
-
 private fun ContentDrawScope.sliceRisen(
     from: Float,
     top: Float,
@@ -3386,280 +3365,5 @@ private fun DrawScope.clipShiftedDown(
 ) {
     clipRect(left = left, top = top, right = right, bottom = bottom) {
         translate(top = dy) { block() }
-    }
-}
-
-private fun horizontalAt(
-    layout: TextLayoutResult,
-    chars: Float,
-    visualLine: Int,
-    spans: List<IntRange>,
-): Float {
-    val lineStart = layout.getLineStart(visualLine)
-    val lineEndVisible = layout.getLineEnd(visualLine, visibleEnd = true)
-    val lineEndAll = layout.getLineEnd(visualLine, visibleEnd = false)
-    val word = spans.firstOrNull { chars >= it.first && chars < it.last + 1 }
-    if (word != null) {
-        val segStart = maxOf(word.first, lineStart)
-        val segEnd = minOf(word.last + 1, lineEndVisible)
-        if (segStart < segEnd) {
-            val from = layout.clusterAwareX(segStart, visualLine, 0f)
-            val to = layout.clusterAwareX(segEnd, visualLine, 0f)
-            val spanWidth = (segEnd - segStart).coerceAtLeast(1)
-            val clampedChars = chars.coerceIn(segStart.toFloat(), segEnd.toFloat())
-            return from + (to - from) * (clampedChars - segStart) / spanWidth
-        }
-    }
-    val index = chars.toInt().coerceIn(lineStart, lineEndAll)
-    val here = layout.clusterAwareX(index, visualLine, 0f)
-    val rawNext = index + 1
-    val textLen = layout.layoutInput.text.length
-    val spills: Boolean = layout.getLineForOffset(rawNext.coerceIn(0, textLen)) != visualLine
-    val next: Float = if (spills) {
-        if (rawNext > lineEndVisible) {
-            val rtl = layout.isLineRtl(visualLine)
-            val farLeft = layout.getLineLeft(visualLine)
-            val farRight = layout.getLineRight(visualLine)
-            if (rtl) farLeft else farRight
-        } else {
-            layout.clusterAwareX(rawNext.coerceAtMost(lineEndVisible), visualLine, 0f)
-        }
-    } else {
-        layout.clusterAwareX(rawNext, visualLine, 0f)
-    }
-    return here + (next - here) * (chars - index)
-}
-
-private fun ContentDrawScope.sweepTo(
-    layout: TextLayoutResult,
-    line: ViviLyricLine,
-    positionMs: Long,
-    revealedChars: Float,
-    spans: List<IntRange>,
-    feather: Boolean,
-) {
-    if (revealedChars <= 0f) return
-    val textLen = layout.layoutInput.text.length
-    if (revealedChars >= textLen) {
-        drawContent()
-        return
-    }
-    val overhangPad = GLOW_ROOM.toPx()
-    val outerLeft = -overhangPad
-    val outerRight = size.width + overhangPad
-    val entryRampPx = 6.dp.toPx()
-    val maxOverhangPad = 6.dp.toPx()
-
-    for (visualLine in 0 until layout.lineCount) {
-        val lineStart = layout.getLineStart(visualLine)
-        val lineEndVisible = layout.getLineEnd(visualLine, visibleEnd = true)
-        if (lineStart >= lineEndVisible) continue
-
-        val clipTop = if (visualLine == 0) -overhangPad else layout.getLineTop(visualLine)
-        val clipBottom = if (visualLine == layout.lineCount - 1) size.height + overhangPad else layout.getLineBottom(visualLine)
-
-        if (layout.isLineMixedBidi(visualLine)) {
-            if (revealedChars <= lineStart) return
-            if (revealedChars >= lineEndVisible) {
-                clipRect(left = outerLeft, top = clipTop, right = outerRight, bottom = clipBottom) {
-                    this@sweepTo.drawContent()
-                }
-                continue
-            }
-            sweepMixedBidiLine(
-                layout = layout,
-                line = line,
-                positionMs = positionMs,
-                visualLine = visualLine,
-                clipTop = clipTop,
-                clipBottom = clipBottom,
-                outerLeft = outerLeft,
-                outerRight = outerRight,
-                maxOverhangPad = maxOverhangPad,
-                feather = feather,
-            )
-            continue
-        }
-
-        if (revealedChars <= lineStart) return
-
-        val rtl = layout.isLineRtl(visualLine)
-        val lineLeft = layout.getLineLeft(visualLine)
-        val lineRight = layout.getLineRight(visualLine)
-
-        val cut = revealedChars < lineEndVisible
-        if (!cut) {
-            clipRect(left = outerLeft, top = clipTop, right = outerRight, bottom = clipBottom) {
-                this@sweepTo.drawContent()
-            }
-            continue
-        }
-
-        val charPos = horizontalAt(layout, revealedChars, visualLine, spans)
-        val safeCharPos = charPos.coerceIn(lineLeft, lineRight)
-        val distFromStart = if (rtl) lineRight - safeCharPos else safeCharPos - lineLeft
-
-        val featherPx = if (feather) {
-            minOf(WIPE_FEATHER.toPx(), distFromStart)
-        } else {
-            0f
-        }
-        val lead = if (rtl) {
-            (safeCharPos - featherPx).coerceAtLeast(lineLeft)
-        } else {
-            (safeCharPos + featherPx).coerceAtMost(lineRight)
-        }
-
-        val (clipLeft, clipRight) = if (rtl) {
-            val leftEdge = if (lead <= lineLeft + 0.5f) outerLeft else lead
-            leftEdge to outerRight
-        } else {
-            val rightEdge = if (lead >= lineRight - 0.5f) outerRight else lead
-            outerLeft to rightEdge
-        }
-
-        if (clipLeft >= clipRight) continue
-
-        clipRect(
-            left = clipLeft,
-            top = clipTop,
-            right = clipRight,
-            bottom = clipBottom,
-        ) {
-            this@sweepTo.drawContent()
-        }
-
-        if (!feather) continue
-
-        val entryAlpha = (distFromStart / entryRampPx).coerceIn(0f, 1f)
-        clipRect(
-            left = outerLeft,
-            top = clipTop,
-            right = outerRight,
-            bottom = clipBottom,
-        ) {
-            if (featherPx >= 0.5f) {
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.White.copy(alpha = entryAlpha),
-                        1f to Color.Transparent,
-                        startX = safeCharPos,
-                        endX = if (rtl) safeCharPos - featherPx else safeCharPos + featherPx,
-                    ),
-                    topLeft = Offset(outerLeft, clipTop),
-                    size = Size(outerRight - outerLeft, clipBottom - clipTop),
-                    blendMode = BlendMode.DstIn,
-                )
-            } else {
-                drawRect(
-                    color = Color.White.copy(alpha = entryAlpha),
-                    topLeft = Offset(outerLeft, clipTop),
-                    size = Size(outerRight - outerLeft, clipBottom - clipTop),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-        }
-    }
-}
-
-private fun ContentDrawScope.sweepMixedBidiLine(
-    layout: TextLayoutResult,
-    line: ViviLyricLine,
-    positionMs: Long,
-    visualLine: Int,
-    clipTop: Float,
-    clipBottom: Float,
-    outerLeft: Float,
-    outerRight: Float,
-    maxOverhangPad: Float,
-    feather: Boolean,
-) {
-    val visualWords = layout.collectVisualLineWords(
-        line = line,
-        visualLine = visualLine,
-        inset = 0f,
-        outerLeft = outerLeft,
-        outerRight = outerRight,
-        maxOverhangPad = maxOverhangPad,
-    )
-    if (visualWords.isEmpty()) return
-
-    val maxFeatherPx = WIPE_FEATHER.toPx()
-    val entryRampPx = 6.dp.toPx()
-
-    for (vw in visualWords) {
-        val word = line.words.getOrNull(vw.wordIndex) ?: continue
-        val span = line.wordSpans.getOrNull(vw.wordIndex) ?: continue
-        if (positionMs <= word.startMs) continue
-
-        if (positionMs >= word.endMs) {
-            clipRect(left = vw.sliceLeft, top = clipTop, right = vw.sliceRight, bottom = clipBottom) {
-                this@sweepMixedBidiLine.drawContent()
-            }
-            continue
-        }
-
-        val totalChars = (span.last + 1 - span.first).coerceAtLeast(1).toFloat()
-        val sungChars = (word.charsSungAt(positionMs) * totalChars / word.text.length.coerceAtLeast(1))
-            .coerceIn(0f, totalChars)
-        val segStartFrac = (vw.start - span.first) / totalChars
-        val segEndFrac = (vw.end - span.first) / totalChars
-        val localProgress = ((sungChars / totalChars - segStartFrac) / (segEndFrac - segStartFrac).coerceAtLeast(0.001f))
-            .coerceIn(0f, 1f)
-        if (localProgress <= 0f) continue
-
-        if (localProgress >= 1f) {
-            clipRect(left = vw.sliceLeft, top = clipTop, right = vw.sliceRight, bottom = clipBottom) {
-                this@sweepMixedBidiLine.drawContent()
-            }
-            continue
-        }
-
-        val wordWidth = (vw.right - vw.left).coerceAtLeast(1f)
-        val sweepPos = if (vw.isRtl) {
-            vw.right - wordWidth * localProgress
-        } else {
-            vw.left + wordWidth * localProgress
-        }
-        val distFromStart = if (vw.isRtl) vw.right - sweepPos else sweepPos - vw.left
-        val featherPx = if (feather) minOf(maxFeatherPx, wordWidth * 0.35f, distFromStart) else 0f
-        val lead = if (vw.isRtl) {
-            (sweepPos - featherPx).coerceAtLeast(vw.sliceLeft)
-        } else {
-            (sweepPos + featherPx).coerceAtMost(vw.sliceRight)
-        }
-        val drawLeft = if (vw.isRtl) lead else vw.sliceLeft
-        val drawRight = if (vw.isRtl) vw.sliceRight else lead
-        if (drawRight <= drawLeft) continue
-
-        clipRect(left = drawLeft, top = clipTop, right = drawRight, bottom = clipBottom) {
-            this@sweepMixedBidiLine.drawContent()
-        }
-
-        if (feather) {
-            val entryAlpha = (distFromStart / entryRampPx).coerceIn(0f, 1f)
-            clipRect(left = vw.sliceLeft, top = clipTop, right = vw.sliceRight, bottom = clipBottom) {
-                if (featherPx >= 0.5f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.White.copy(alpha = entryAlpha),
-                            1f to Color.Transparent,
-                            startX = sweepPos,
-                            endX = if (vw.isRtl) sweepPos - featherPx else sweepPos + featherPx,
-                        ),
-                        topLeft = Offset(vw.sliceLeft, clipTop),
-                        size = Size(vw.sliceRight - vw.sliceLeft, clipBottom - clipTop),
-                        blendMode = BlendMode.DstIn,
-                    )
-                } else {
-                    drawRect(
-                        color = Color.White.copy(alpha = entryAlpha),
-                        topLeft = Offset(vw.sliceLeft, clipTop),
-                        size = Size(vw.sliceRight - vw.sliceLeft, clipBottom - clipTop),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            }
-        }
     }
 }
