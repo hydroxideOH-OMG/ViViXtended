@@ -111,6 +111,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.ui.text.font.FontWeight
 import com.music.vivi.ui.component.ExpressiveBox
+import com.music.vivi.ui.theme.LocalPureBlack
 
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
@@ -515,7 +516,7 @@ fun SearchScreen(
         ModalBottomSheet(
             onDismissRequest = { showVoiceSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),

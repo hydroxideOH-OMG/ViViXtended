@@ -524,6 +524,14 @@ fun Lyrics(
             LyricsTranslationHelper.cancelTranslation()
         }
     }
+
+    // Auto-dismiss transient success pill even if translation jobs restart or are cancelled
+    LaunchedEffect(translationStatus) {
+        if (translationStatus is LyricsTranslationHelper.TranslationStatus.Success) {
+            delay(2200L)
+            LyricsTranslationHelper.resetStatus()
+        }
+    }
     LaunchedEffect(
         activeSongId,
         aiTranslationPersistent,

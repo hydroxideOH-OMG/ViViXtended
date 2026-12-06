@@ -1,8 +1,8 @@
-We are constantly working to improve your Vivi Music experience!
+We are constantly working to improve your ViViX experience!
 
 This update includes:
-• Optimisation of the APK for faster app performance, smoother UI navigation, and better load times.
-• Various bug fixes to ensure app stability and uninterrupted music playback.
+• Material 3 Expressive redesigns across the Library, Player, Queue, Stats, and 3-dot Menus.
+• Optimisation of the APK for faster performance, smoother transitions, and bug fixes.
 
 For further details on all the new changes and additional release information, please check out our official changelog here:
-https://github.com/vivizzz007/vivi-music/releases
+https://github.com/hydroxideOH-OMG/ViViXtended/releases

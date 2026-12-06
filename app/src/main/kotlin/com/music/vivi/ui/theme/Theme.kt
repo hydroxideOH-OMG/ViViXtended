@@ -15,6 +15,8 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
@@ -35,6 +37,9 @@ import com.music.vivi.constants.SelectedFontKey
 import com.music.vivi.utils.rememberPreference
 
 val DefaultThemeColor = Color(0xFFED5564)
+
+val LocalPureBlack = compositionLocalOf { false }
+val LocalActiveThemeColor = compositionLocalOf { DefaultThemeColor }
 
 fun AppPaletteStyle.toPaletteStyle(): PaletteStyle = when (this) {
     AppPaletteStyle.TONAL_SPOT -> PaletteStyle.TonalSpot
@@ -95,21 +100,28 @@ fun vivimusicTheme(
         )
     }
 
+    val isPureBlack = darkTheme && pureBlack
+
     // Apply pureBlack modification if needed, similar to original logic
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme) {
-        if (darkTheme && pureBlack) {
+    val colorScheme = remember(baseColorScheme, isPureBlack) {
+        if (isPureBlack) {
             baseColorScheme.pureBlack(true)
         } else {
             baseColorScheme
         }
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        typography = typography, // Use the dynamically configured typography
-        motionScheme = MotionScheme.expressive(),
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalPureBlack provides isPureBlack,
+        LocalActiveThemeColor provides themeColor,
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            typography = typography, // Use the dynamically configured typography
+            motionScheme = MotionScheme.expressive(),
+            content = content
+        )
+    }
 }
 
 fun Bitmap.extractThemeColor(): Color {

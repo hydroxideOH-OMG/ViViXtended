@@ -112,6 +112,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
+import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.constants.CONTENT_TYPE_HEADER
 import com.music.vivi.constants.CONTENT_TYPE_PLAYLIST
 import com.music.vivi.constants.GridItemSize
@@ -329,6 +330,7 @@ fun LibraryMixScreen(
                 }
             },
             sheetState = importSheetState,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
             properties = ModalBottomSheetProperties(
                 shouldDismissOnBackPress = !isImportProgressStarted
             )
