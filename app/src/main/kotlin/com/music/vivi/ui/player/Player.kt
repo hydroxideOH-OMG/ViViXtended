@@ -56,12 +56,15 @@ import androidx.media3.common.Timeline
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -354,6 +357,7 @@ import com.music.vivi.extensions.metadata
 import com.music.vivi.extensions.removeWindow
 import timber.log.Timber
 import com.music.vivi.ui.player.MotionartworkPlaybackCache
+import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.utils.isWifiConnected
 import com.music.vivi.utils.SpotifySessionManager
 import java.util.Locale
@@ -366,6 +370,8 @@ fun BottomSheetPlayer(
     pureBlack: Boolean,
 ) {
     val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
     val database = LocalDatabase.current
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val menuState = LocalMenuState.current
@@ -1037,6 +1043,16 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
+    LaunchedEffect(showInlineLyrics, state.isCollapsed) {
+        if ((!showInlineLyrics || state.isCollapsed) && isFullScreen) {
+            isFullScreen = false
+        }
+    }
+
+    BackHandler(enabled = isFullScreen && !state.isCollapsed) {
+        isFullScreen = false
+    }
+
     // Position update - only for local playback
     // When casting, we use castPosition directly to avoid sync issues
     // Use isPlaying instead of playbackState to ensure continuous updates during playback
@@ -1130,12 +1146,18 @@ fun BottomSheetPlayer(
                 if (useNewPlayerDesign && spotifyCanvasUrl != null) {
                     val lyricsBlurAlpha by animateFloatAsState(
                         targetValue = if (showInlineLyrics || showInlineQueue) 1f else 0f,
-                        animationSpec = tween(400),
+                        animationSpec = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec(),
                         label = "canvasLyricsBlur"
                     )
                     AnimatedContent(
                         targetState = spotifyCanvasUrl,
-                        transitionSpec = { fadeIn(tween(800)) togetherWith fadeOut(tween(800)) },
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.defaultEffectsSpec())
+                            }
+                        },
                         label = "spotifyCanvasBackground"
                     ) { url ->
                         if (url != null) {
@@ -1172,7 +1194,11 @@ fun BottomSheetPlayer(
                         AnimatedContent(
                             targetState = gradientColors,
                             transitionSpec = {
-                                fadeIn(tween(800)).togetherWith(fadeOut(tween(800)))
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    fadeIn(motionScheme.defaultEffectsSpec()).togetherWith(fadeOut(motionScheme.defaultEffectsSpec()))
+                                }
                             },
                             label = "gradientBackground"
                         ) { colors ->
@@ -1204,7 +1230,11 @@ fun BottomSheetPlayer(
                         AnimatedContent(
                             targetState = gradientColors,
                             transitionSpec = {
-                                fadeIn(tween(1200)) togetherWith fadeOut(tween(1200))
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.defaultEffectsSpec())
+                                }
                             },
                             label = "GlowAnimatedContent"
                         ) { colors ->
@@ -1366,7 +1396,7 @@ fun BottomSheetPlayer(
                             val blurBitmap = rememberArtworkBlurBitmap(mediaMetadata?.thumbnailUrl?.toUri())
                             Crossfade(
                                 targetState = blurBitmap,
-                                animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+                                animationSpec = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec(),
                                 label = "appleMusicBlurCrossfade"
                             ) { bitmap ->
                                 if (bitmap != null) {
@@ -1397,57 +1427,59 @@ fun BottomSheetPlayer(
                             if (useNewPlayerDesign) {
                                 val clearArtworkAlpha by animateFloatAsState(
                                     targetValue = if (showInlineLyrics || showInlineQueue) 0f else 1f,
-                                    animationSpec = tween(500),
+                                    animationSpec = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec(),
                                     label = "clearArtworkAlpha"
                                 )
-                                Crossfade(
-                                    targetState = mediaMetadata?.thumbnailUrl,
-                                    animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
-                                    label = "appleMusicClearArtworkCrossfade"
-                                ) { thumbnailUrl ->
-                                    if (thumbnailUrl != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .fillMaxHeight(0.65f) // Occupies top 65%
-                                                .alpha(clearArtworkAlpha)
-                                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                                .drawWithContent {
-                                                    drawContent()
-                                                    // Along smootherstep, so neither end of the dissolve shows as a line
-                                                    drawRect(
-                                                        brush = Brush.verticalGradient(
-                                                            colorStops = Array(17) { i ->
-                                                                val t = i / 16f
-                                                                t to Color.Black.copy(alpha = 1f - smootherStep(t))
-                                                            },
-                                                            startY = size.height * (1f - 0.42f),
-                                                            endY = size.height,
-                                                        ),
-                                                        blendMode = BlendMode.DstIn
-                                                    )
-                                                }
-                                        ) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(thumbnailUrl)
-                                                    .size(CoilSize.ORIGINAL)
-                                                    .crossfade(600)
-                                                    .build(),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-
-                                            if (enableCanvas && canvasArtwork != null && backgroundAlpha > 0.01f) {
-                                                BackgroundVideoView(
-                                                    videoUrl = canvasArtwork?.animatedTall ?: canvasArtwork?.animated ?: canvasArtwork?.videoUrl ?: "",
-                                                    isPlaying = isPlaying,
-                                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-                                                    videoCache = motionArtworkCache,
-                                                    cacheEnabled = maxMotionArtworkCacheSize != 0,
+                                if (clearArtworkAlpha > 0.01f) {
+                                    Crossfade(
+                                        targetState = mediaMetadata?.thumbnailUrl,
+                                        animationSpec = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec(),
+                                        label = "appleMusicClearArtworkCrossfade"
+                                    ) { thumbnailUrl ->
+                                        if (thumbnailUrl != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .fillMaxHeight(0.65f) // Occupies top 65%
+                                                    .alpha(clearArtworkAlpha)
+                                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                                    .drawWithContent {
+                                                        drawContent()
+                                                        // Along smootherstep, so neither end of the dissolve shows as a line
+                                                        drawRect(
+                                                            brush = Brush.verticalGradient(
+                                                                colorStops = Array(17) { i ->
+                                                                    val t = i / 16f
+                                                                    t to Color.Black.copy(alpha = 1f - smootherStep(t))
+                                                                },
+                                                                startY = size.height * (1f - 0.42f),
+                                                                endY = size.height,
+                                                            ),
+                                                            blendMode = BlendMode.DstIn
+                                                        )
+                                                    }
+                                            ) {
+                                                AsyncImage(
+                                                    model = ImageRequest.Builder(context)
+                                                        .data(thumbnailUrl)
+                                                        .size(CoilSize.ORIGINAL)
+                                                        .crossfade(if (reducedMotion) 0 else 250)
+                                                        .build(),
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
+
+                                                if (enableCanvas && canvasArtwork != null && backgroundAlpha > 0.01f) {
+                                                    BackgroundVideoView(
+                                                        videoUrl = canvasArtwork?.animatedTall ?: canvasArtwork?.animated ?: canvasArtwork?.videoUrl ?: "",
+                                                        isPlaying = isPlaying,
+                                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                                                        videoCache = motionArtworkCache,
+                                                        cacheEnabled = maxMotionArtworkCacheSize != 0,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1560,6 +1592,13 @@ fun BottomSheetPlayer(
             ) {
                 AnimatedContent(
                     targetState = useNewPlayerDesign && (showInlineLyrics || showInlineQueue || spotifyCanvasUrl != null),
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                        }
+                    },
                     label = "ThumbnailAnimation"
                 ) { showSmallThumbnail ->
                     if (showSmallThumbnail) {
@@ -1649,8 +1688,14 @@ fun BottomSheetPlayer(
                 ) {
                     AnimatedContent(
                         targetState = mediaMetadata.title,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "",
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                            }
+                        },
+                        label = "TrackTitleCrossfade",
                     ) { title ->
                         Text(
                             text = title,
@@ -1789,36 +1834,84 @@ fun BottomSheetPlayer(
                 if (useNewPlayerDesign) {
                     val shareShape = RoundedCornerShape(
                         topStart = 50.dp, bottomStart = 50.dp,
-                        topEnd = 3.dp, bottomEnd = 3.dp
+                        topEnd = 6.dp, bottomEnd = 6.dp
                     )
 
                     val favShape = RoundedCornerShape(
-                        topStart = 3.dp, bottomStart = 3.dp,
+                        topStart = 6.dp, bottomStart = 6.dp,
                         topEnd = 50.dp, bottomEnd = 50.dp
                     )
 
-                    val middleShape = RoundedCornerShape(3.dp)
+                    val middleShape = RoundedCornerShape(6.dp)
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AnimatedContent(targetState = showInlineLyrics, label = "DownloadButton") { showLyrics ->
+                        AnimatedContent(
+                            targetState = showInlineLyrics,
+                            transitionSpec = {
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                                }
+                            },
+                            label = "DownloadButton"
+                        ) { showLyrics ->
                             if (showLyrics) {
+                                val fullscreenInteractionSource = remember { MutableInteractionSource() }
+                                val isFullscreenPressed by fullscreenInteractionSource.collectIsPressedAsState()
+                                val fullscreenScale by animateFloatAsState(
+                                    targetValue = if (!reducedMotion && isFullscreenPressed) 0.92f else 1f,
+                                    animationSpec = motionScheme.fastSpatialSpec(),
+                                    label = "fullscreenPressScale"
+                                )
                                 FilledIconButton(
                                     onClick = { isFullScreen = !isFullScreen },
+                                    interactionSource = fullscreenInteractionSource,
                                     shape = shareShape,
                                     colors = IconButtonDefaults.filledIconButtonColors(
                                         containerColor = textButtonColor,
                                         contentColor = iconButtonColor,
                                     ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .graphicsLayer {
+                                            scaleX = fullscreenScale
+                                            scaleY = fullscreenScale
+                                        },
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.fullscreen),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                                    AnimatedContent(
+                                        targetState = isFullScreen,
+                                        transitionSpec = {
+                                            if (reducedMotion) {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            } else {
+                                                (fadeIn(motionScheme.fastEffectsSpec()) + scaleIn(
+                                                    initialScale = 0.8f,
+                                                    animationSpec = motionScheme.fastSpatialSpec()
+                                                )).togetherWith(
+                                                    fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(
+                                                        targetScale = 0.8f,
+                                                        animationSpec = motionScheme.fastEffectsSpec()
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        contentAlignment = Alignment.Center,
+                                        label = "fullscreenIconSwap"
+                                    ) { fullScreen ->
+                                        Icon(
+                                            painter = painterResource(
+                                                if (fullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen
+                                            ),
+                                            contentDescription = stringResource(
+                                                if (fullScreen) R.string.player_fullscreen_exit else R.string.player_fullscreen_enter
+                                            ),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             } else {
                                 FilledIconButton(
@@ -1885,7 +1978,17 @@ fun BottomSheetPlayer(
                             }
                         }
 
-                        AnimatedContent(targetState = showInlineLyrics, label = "LikeButton") { showLyrics ->
+                        AnimatedContent(
+                            targetState = showInlineLyrics,
+                            transitionSpec = {
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                                }
+                            },
+                            label = "LikeButton"
+                        ) { showLyrics ->
                             if (showLyrics) {
                                 val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
                                 FilledIconButton(
@@ -2304,29 +2407,20 @@ fun BottomSheetPlayer(
                 val isPlayPausePressed by playPauseInteractionSource.collectIsPressedAsState()
 
                 val playPauseWeight by animateFloatAsState(
-                    targetValue = if (isPlayPausePressed) 2.0f else 1.7f,
-                    animationSpec = spring(
-                        dampingRatio = 0.8f,
-                        stiffness = 400f
-                    ),
+                    targetValue = if (!reducedMotion && isPlayPausePressed) 2.0f else 1.7f,
+                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
                     label = "playPauseWeight"
                 )
 
                 val backButtonWeight by animateFloatAsState(
-                    targetValue = if (isPlayPausePressed) 0.45f else 0.6f,
-                    animationSpec = spring(
-                        dampingRatio = 0.8f,
-                        stiffness = 400f
-                    ),
+                    targetValue = if (!reducedMotion && isPlayPausePressed) 0.45f else 0.6f,
+                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
                     label = "backButtonWeight"
                 )
 
                 val nextButtonWeight by animateFloatAsState(
-                    targetValue = if (isPlayPausePressed) 0.45f else 0.6f,
-                    animationSpec = spring(
-                        dampingRatio = 0.8f,
-                        stiffness = 400f
-                    ),
+                    targetValue = if (!reducedMotion && isPlayPausePressed) 0.45f else 0.6f,
+                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
                     label = "nextButtonWeight"
                 )
 
@@ -2334,10 +2428,7 @@ fun BottomSheetPlayer(
                 val sideShape = remember { RoundedCornerShape(controlHeight / 2) }
                 val playCornerRadius by animateDpAsState(
                     targetValue = if (effectiveIsPlaying) 20.dp else controlHeight / 2,
-                    animationSpec = spring(
-                        dampingRatio = 0.55f,
-                        stiffness = 380f
-                    ),
+                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
                     label = "playCornerRadius"
                 )
                 val playShape = RoundedCornerShape(playCornerRadius)
@@ -2410,8 +2501,19 @@ fun BottomSheetPlayer(
                         AnimatedContent(
                             targetState = playIconRes,
                             transitionSpec = {
-                                (fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.55f, stiffness = 400f)))
-                                    .togetherWith(fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.72f, animationSpec = tween(120)))
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(animationSpec = motionScheme.fastEffectsSpec()) + scaleIn(
+                                        initialScale = 0.78f,
+                                        animationSpec = motionScheme.fastSpatialSpec()
+                                    )).togetherWith(
+                                        fadeOut(animationSpec = motionScheme.fastEffectsSpec()) + scaleOut(
+                                            targetScale = 0.78f,
+                                            animationSpec = motionScheme.fastEffectsSpec()
+                                        )
+                                    )
+                                }
                             },
                             contentAlignment = Alignment.Center,
                             label = "playIconAnimation"
@@ -2435,8 +2537,19 @@ fun BottomSheetPlayer(
                         AnimatedContent(
                             targetState = playPauseText,
                             transitionSpec = {
-                                (fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f)))
-                                    .togetherWith(fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.85f, animationSpec = tween(120)))
+                                if (reducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(animationSpec = motionScheme.fastEffectsSpec()) + scaleIn(
+                                        initialScale = 0.88f,
+                                        animationSpec = motionScheme.fastSpatialSpec()
+                                    )).togetherWith(
+                                        fadeOut(animationSpec = motionScheme.fastEffectsSpec()) + scaleOut(
+                                            targetScale = 0.88f,
+                                            animationSpec = motionScheme.fastEffectsSpec()
+                                        )
+                                    )
+                                }
                             },
                             contentAlignment = Alignment.Center,
                             label = "playPauseLabel"
@@ -2930,8 +3043,8 @@ fun BottomSheetPlayer(
                 // Group 2: Playback Controls (Middle)
                 AnimatedVisibility(
                     visible = !isFullScreen,
-                    enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                    enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                    exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2945,8 +3058,8 @@ fun BottomSheetPlayer(
                 // Group 3: Volume + Bottom Actions (Bottom)
                 AnimatedVisibility(
                     visible = !isFullScreen,
-                    enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                    enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                    exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2970,8 +3083,8 @@ fun BottomSheetPlayer(
 
             AnimatedVisibility(
                 visible = !isFullScreen,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
             ) {
                 Column {
                     if (useNewPlayerDesign) {
@@ -3328,7 +3441,13 @@ fun BottomSheetPlayer(
             else -> {
                 val bottomPadding by animateDpAsState(
                     targetValue = if (isFullScreen) 0.dp else if (useNewPlayerDesign) queueSheetState.collapsedBound else WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
                     label = "bottomPadding"
+                )
+                val m3eBottomSpacerHeight by animateDpAsState(
+                    targetValue = if (isFullScreen) 8.dp else 30.dp,
+                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
+                    label = "m3eBottomSpacerHeight"
                 )
 
                 if (useNewPlayerDesign) {
@@ -3337,8 +3456,7 @@ fun BottomSheetPlayer(
                         modifier =
                         Modifier
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                            .padding(bottom = bottomPadding)
-                            .animateContentSize(),
+                            .padding(bottom = bottomPadding),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -3362,7 +3480,13 @@ fun BottomSheetPlayer(
                             AnimatedContent(
                                 targetState = showInlineLyrics,
                                 label = "Lyrics",
-                                transitionSpec = { fadeIn() togetherWith fadeOut() }
+                                transitionSpec = {
+                                    if (reducedMotion) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                                    }
+                                }
                             ) { showLyrics ->
                                 if (showLyrics) {
                                     InlineLyricsView(
@@ -3396,7 +3520,7 @@ fun BottomSheetPlayer(
                             }
                         }
 
-                        Spacer(Modifier.height(30.dp))
+                        Spacer(Modifier.height(m3eBottomSpacerHeight))
                     }
                 } else {
                     BoxWithConstraints(
@@ -3968,8 +4092,8 @@ fun BottomSheetPlayer(
 
         AnimatedVisibility(
             visible = !isFullScreen,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            enter = slideInVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+            exit = slideOutVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } + fadeOut(animationSpec = motionScheme.fastEffectsSpec())
         ) {
             Queue(
                 state = queueSheetState,
@@ -4033,6 +4157,8 @@ fun InlineLyricsView(
     val lyrics = remember(currentLyrics) { currentLyrics?.lyrics?.trim() }
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
     val database = LocalDatabase.current
     val coroutineScope = rememberCoroutineScope()
     val menuState = LocalMenuState.current
