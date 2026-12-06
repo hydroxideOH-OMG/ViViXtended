@@ -60,6 +60,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -1282,7 +1283,7 @@ fun Queue(
                 }
 
                 val scrimSurface = background.copy(alpha = 0.90f)
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = showBottomToolbar,
                     enter = fadeIn(if (reducedMotion) snap() else motionScheme.fastEffectsSpec()),
                     exit = fadeOut(if (reducedMotion) snap() else motionScheme.fastEffectsSpec()),
@@ -1300,7 +1301,7 @@ fun Queue(
                     )
                 }
 
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = showBottomToolbar,
                     enter = if (reducedMotion) {
                         fadeIn(snap())
