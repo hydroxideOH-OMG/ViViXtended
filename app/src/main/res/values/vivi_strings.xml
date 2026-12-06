@@ -1416,4 +1416,12 @@
     <string name="new_ai_translation_desc">Clear saved translation and translate again</string>
     <string name="ai_translation_start_desc">Translate lyrics into your target language</string>
     <string name="ai_translation_configure_prompt">Configure an AI provider in Settings &gt; AI Integration</string>
+
+    <!-- Library Collection Header -->
+    <string name="collection">Collection</string>
+    <string name="syncing">Syncing</string>
+    <plurals name="n_item">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
 </resources>
