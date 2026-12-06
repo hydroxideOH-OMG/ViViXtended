@@ -5,6 +5,7 @@
 
 package com.music.vivi.utils
 
+import com.music.vivi.constants.AppRepository
 import android.content.Context
 import com.music.vivi.R
 import com.music.vivi.db.entities.Song
@@ -59,10 +60,10 @@ class DiscordRPC(
         }
         if (button2Visible) {
             val resolvedText = resolveVariables(
-                button2Text.ifEmpty { "Visit vivimusic" },
+                button2Text.ifEmpty { "Visit ViViX" },
                 song
             )
-            buttonsList.add(resolvedText to "https://github.com/vivizzz007/vivi-music")
+            buttonsList.add(resolvedText to AppRepository.GITHUB_URL)
         }
 
         val type = when (activityType) {

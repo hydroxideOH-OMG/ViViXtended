@@ -6,6 +6,7 @@ package com.music.vivi.vivimusic.changelog
 
 
 
+import com.music.vivi.constants.AppRepository
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -201,9 +202,9 @@ fun ChangelogScreen(
                         showingCached = true
                     }
                 } else {
-                    val changelogUrl = URL("https://github.com/vivizzz007/vivi-music/releases/download/$tag/changelog.json")
+                    val changelogUrl = URL(AppRepository.changelogUrl(tag))
                     val connection = changelogUrl.openConnection() as HttpURLConnection
-                    connection.setRequestProperty("User-Agent", "ViviMusic-Changelog-App")
+                    connection.setRequestProperty("User-Agent", "ViViX-Changelog-App")
                     connection.setRequestProperty("Accept", "application/json")
                     
                     if (connection.responseCode == 200) {
@@ -243,9 +244,9 @@ fun ChangelogScreen(
         isFetchingOldReleases = true
         coroutineScope.launch(Dispatchers.IO) {
             try {
-                val releasesUrl = URL("https://api.github.com/repos/vivizzz007/vivi-music/releases")
+                val releasesUrl = URL(AppRepository.RELEASES_API_URL)
                 val connection = releasesUrl.openConnection() as HttpURLConnection
-                connection.setRequestProperty("User-Agent", "ViviMusic-Changelog-App")
+                connection.setRequestProperty("User-Agent", "ViViX-Changelog-App")
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
                 
                 if (connection.responseCode == 200) {
@@ -257,7 +258,7 @@ fun ChangelogScreen(
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
                     val tagName = obj.getString("tag_name")
-                    if (!tagName.startsWith("v", ignoreCase = true)) continue
+                    if (!tagName.startsWith("v", ignoreCase = true) && !tagName.startsWith("b", ignoreCase = true)) continue
 
                     val name = obj.optString("name", tagName)
                     val publishedAt = obj.getString("published_at")

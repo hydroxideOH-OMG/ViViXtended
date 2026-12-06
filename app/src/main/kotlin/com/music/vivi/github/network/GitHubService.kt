@@ -4,6 +4,7 @@
  */
 package com.music.vivi.github.network
 
+import com.music.vivi.constants.AppRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -66,7 +67,7 @@ class GitHubService @Inject constructor() {
         }
     }
 
-    suspend fun isRepoStarred(token: String, owner: String = "vivizzz007", repo: String = "vivi-music"): Boolean {
+    suspend fun isRepoStarred(token: String, owner: String = AppRepository.OWNER, repo: String = AppRepository.REPO): Boolean {
         return try {
             val response: HttpResponse = client.get("https://api.github.com/user/starred/$owner/$repo") {
                 header("Authorization", "Bearer $token")
@@ -80,7 +81,7 @@ class GitHubService @Inject constructor() {
         }
     }
 
-    suspend fun starRepo(token: String, owner: String = "vivizzz007", repo: String = "vivi-music"): Boolean {
+    suspend fun starRepo(token: String, owner: String = AppRepository.OWNER, repo: String = AppRepository.REPO): Boolean {
         return try {
             val response = client.put("https://api.github.com/user/starred/$owner/$repo") {
                 header("Authorization", "Bearer $token")
@@ -94,7 +95,7 @@ class GitHubService @Inject constructor() {
         }
     }
     
-    suspend fun unstarRepo(token: String, owner: String = "vivizzz007", repo: String = "vivi-music"): Boolean {
+    suspend fun unstarRepo(token: String, owner: String = AppRepository.OWNER, repo: String = AppRepository.REPO): Boolean {
         return try {
             val response = client.delete("https://api.github.com/user/starred/$owner/$repo") {
                 header("Authorization", "Bearer $token")
@@ -110,7 +111,7 @@ class GitHubService @Inject constructor() {
 
     suspend fun getRepoDetails(): GitHubRepoDto? {
         return try {
-            val response = client.get("https://api.github.com/repos/vivizzz007/vivi-music") {
+            val response = client.get(AppRepository.API_REPO_URL) {
                 header("Accept", "application/vnd.github+json")
                 header("X-GitHub-Api-Version", "2022-11-28")
             }

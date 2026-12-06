@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.setup
 
+import com.music.vivi.constants.AppRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal const val PRIVACY_POLICY_URL =
-    "https://raw.githubusercontent.com/vivizzz007/vivi-music/main/docs/privacy/PRIVACY.md"
+internal const val PRIVACY_POLICY_URL = AppRepository.PRIVACY_RAW_URL
 internal const val PRIVACY_POLICY_ASSET = "privacy_policy.md"
 
 /** Fetches the remote privacy policy with bounded connect/read timeouts. */

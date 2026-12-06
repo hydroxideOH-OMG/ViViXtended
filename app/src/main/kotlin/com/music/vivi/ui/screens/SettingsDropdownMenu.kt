@@ -4,6 +4,7 @@
  */
 package com.music.vivi.ui.screens
 
+import com.music.vivi.constants.AppRepository
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -118,7 +119,7 @@ fun SettingsDropdownMenu(
             IconButton(
                 onClick = { 
                     gitHubViewModel.toggleStar(context) {
-                        uriHandler.openUri("https://github.com/vivizzz007/vivi-music")
+                        uriHandler.openUri(AppRepository.GITHUB_URL)
                     }
                 }, 
                 modifier = iconButtonModifier,
@@ -167,7 +168,7 @@ fun SettingsDropdownMenu(
                 onClick = { 
                     onDismissRequest()
                     val targetApkName = if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) "izzydroid-universal-foss-release.apk" else "vivi.apk"
-                    val shareUrl = "https://github.com/vivizzz007/vivi-music/releases/latest/download/$targetApkName"
+                    val shareUrl = AppRepository.latestDownloadUrl(targetApkName)
                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                         putExtra(Intent.EXTRA_TEXT, shareUrl)
                         type = "text/plain"
