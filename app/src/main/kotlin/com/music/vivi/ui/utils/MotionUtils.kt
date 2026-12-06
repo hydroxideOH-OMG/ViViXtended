@@ -41,6 +41,6 @@ fun <T> nonBouncyLayoutSpec(reducedMotion: Boolean): FiniteAnimationSpec<T> =
     } else {
         spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            stiffness = 320f,
         )
     }
