@@ -79,6 +79,7 @@ import com.music.vivi.constants.ListenTogetherInTopBarKey
 import com.music.vivi.constants.LyricsAnimationStyle
 import com.music.vivi.constants.LyricsAnimationStyleKey
 import com.music.vivi.constants.LyricsBoldKey
+import com.music.vivi.constants.LyricsAccentColorKey
 import com.music.vivi.constants.LyricsPieGlowKey
 import com.music.vivi.constants.LyricsTextPositionKey
 import com.music.vivi.constants.PlayerBackgroundStyle
@@ -289,6 +290,7 @@ fun AppearanceSettings(
     )
     val (lyricsBold, onLyricsBoldChange) = rememberPreference(LyricsBoldKey, defaultValue = true)
     val (lyricsPieGlow, onLyricsPieGlowChange) = rememberPreference(LyricsPieGlowKey, defaultValue = true)
+    val (lyricsAccentColor, onLyricsAccentColorChange) = rememberPreference(LyricsAccentColorKey, defaultValue = false)
     val (swipeLyrics, onSwipeLyricsChange) = rememberPreference(SwipeLyricsKey, defaultValue = false)
     val (enableLyricsThumbnailPlayPause, onEnableLyricsThumbnailPlayPauseChange) = rememberPreference(EnableLyricsThumbnailPlayPauseKey, defaultValue = false)
 
@@ -1693,6 +1695,28 @@ fun AppearanceSettings(
                         )
                     },
                     onClick = { onLyricsPieGlowChange(!lyricsPieGlow) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.palette),
+                    title = { Text(stringResource(R.string.accent_color_lyrics)) },
+                    searchKey = R.string.accent_color_lyrics,
+                    description = { Text(stringResource(R.string.accent_color_lyrics_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = lyricsAccentColor,
+                            onCheckedChange = onLyricsAccentColorChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (lyricsAccentColor) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onLyricsAccentColorChange(!lyricsAccentColor) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),

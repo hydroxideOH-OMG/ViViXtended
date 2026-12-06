@@ -24,6 +24,16 @@ val EnableHighRefreshRateKey = booleanPreferencesKey("enableHighRefreshRate")
 val GitHubAccessTokenKey = stringPreferencesKey("gitHubAccessToken")
 val DynamicThemeKey = booleanPreferencesKey("dynamicTheme")
 val SelectedThemeColorKey = intPreferencesKey("selectedThemeColor")
+val ThemePaletteStyleKey = stringPreferencesKey("themePaletteStyle")
+
+enum class AppPaletteStyle {
+    TONAL_SPOT,
+    VIBRANT,
+    EXPRESSIVE,
+    RAINBOW,
+    CONTENT,
+    MONOCHROME,
+}
 val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 val PureBlackMiniPlayerKey = booleanPreferencesKey("pureBlackMiniPlayer")
@@ -542,6 +552,7 @@ val EnableLyricsThumbnailPlayPauseKey = booleanPreferencesKey("enableLyricsThumb
 val LyricsTextPositionKey = stringPreferencesKey("lyricsTextPosition")
 val LyricsBoldKey = booleanPreferencesKey("lyricsBold")
 val LyricsPieGlowKey = booleanPreferencesKey("lyricsPieGlow")
+val LyricsAccentColorKey = booleanPreferencesKey("lyricsAccentColor")
 val LyricsClickKey = booleanPreferencesKey("lyricsClick")
 val LyricsScrollKey = booleanPreferencesKey("lyricsScrollKey")
 val LyricsRomanizeJapaneseKey = booleanPreferencesKey("lyricsRomanizeJapanese")

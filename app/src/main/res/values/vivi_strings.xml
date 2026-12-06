@@ -1383,4 +1383,15 @@
     <string name="stats_listening_summary_desc">Listening summary</string>
     <string name="stats_wrapped_desc">Wrapped</string>
     <string name="stats_more_options">More options</string>
+
+    <!-- ViViX Theme Palette Style & Accent Lyrics -->
+    <string name="palette_style">Palette style</string>
+    <string name="palette_style_tonal_spot">Tonal Spot</string>
+    <string name="palette_style_vibrant">Vibrant</string>
+    <string name="palette_style_expressive">Expressive</string>
+    <string name="palette_style_rainbow">Rainbow</string>
+    <string name="palette_style_content">Content</string>
+    <string name="palette_style_monochrome">Monochrome</string>
+    <string name="accent_color_lyrics">Accent color lyrics</string>
+    <string name="accent_color_lyrics_desc">Use the Material primary theme color for lyrics text</string>
 </resources>

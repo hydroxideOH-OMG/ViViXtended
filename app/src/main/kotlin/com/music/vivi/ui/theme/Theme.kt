@@ -29,17 +29,28 @@ import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
 
 import androidx.compose.runtime.getValue
-import com.music.vivi.constants.SelectedFontKey
 import com.music.vivi.constants.AppFont
+import com.music.vivi.constants.AppPaletteStyle
+import com.music.vivi.constants.SelectedFontKey
 import com.music.vivi.utils.rememberPreference
 
 val DefaultThemeColor = Color(0xFFED5564)
+
+fun AppPaletteStyle.toPaletteStyle(): PaletteStyle = when (this) {
+    AppPaletteStyle.TONAL_SPOT -> PaletteStyle.TonalSpot
+    AppPaletteStyle.VIBRANT -> PaletteStyle.Vibrant
+    AppPaletteStyle.EXPRESSIVE -> PaletteStyle.Expressive
+    AppPaletteStyle.RAINBOW -> PaletteStyle.Rainbow
+    AppPaletteStyle.CONTENT -> PaletteStyle.Content
+    AppPaletteStyle.MONOCHROME -> PaletteStyle.Monochrome
+}
 
 @Composable
 fun vivimusicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     pureBlack: Boolean = false,
     themeColor: Color = DefaultThemeColor,
+    paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -54,17 +65,33 @@ fun vivimusicTheme(
     // Determine if system dynamic colors should be used (Android S+ and default theme color)
     val useSystemDynamicColor = (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 
-    // Select the appropriate color scheme generation method
-    val baseColorScheme = if (useSystemDynamicColor) {
-        // Use standard Material 3 dynamic color functions for system wallpaper colors
+    val selectedKolorStyle = paletteStyle.toPaletteStyle()
+    val systemDynamicScheme = if (useSystemDynamicColor) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
-        // Use materialKolor only when a specific seed color is provided
+        null
+    }
+
+    // Select the appropriate color scheme generation method
+    val baseColorScheme = if (useSystemDynamicColor) {
+        if (selectedKolorStyle == PaletteStyle.TonalSpot) {
+            // Standard Material 3 dynamic wallpaper colors when Tonal Spot is active
+            systemDynamicScheme!!
+        } else {
+            rememberDynamicColorScheme(
+                seedColor = systemDynamicScheme!!.primary,
+                isDark = darkTheme,
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+                style = selectedKolorStyle
+            )
+        }
+    } else {
+        // Use materialKolor when a specific seed color is provided
         rememberDynamicColorScheme(
             seedColor = themeColor, // themeColor is guaranteed non-default here
             isDark = darkTheme,
             specVersion = ColorSpec.SpecVersion.SPEC_2025,
-            style = if (themeColor.toArgb() == 0xFF000000.toInt()) PaletteStyle.Monochrome else PaletteStyle.TonalSpot
+            style = if (themeColor.toArgb() == 0xFF000000.toInt()) PaletteStyle.Monochrome else selectedKolorStyle
         )
     }
 

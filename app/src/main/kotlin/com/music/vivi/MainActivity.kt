@@ -173,7 +173,9 @@ import com.music.vivi.constants.PauseListenHistoryKey
 import com.music.vivi.constants.PauseSearchHistoryKey
 import com.music.vivi.constants.PureBlackKey
 import com.music.vivi.constants.SYSTEM_DEFAULT
+import com.music.vivi.constants.AppPaletteStyle
 import com.music.vivi.constants.SelectedThemeColorKey
+import com.music.vivi.constants.ThemePaletteStyleKey
 import com.music.vivi.constants.SetupWizardCompletedKey
 import com.music.vivi.ui.screens.setup.SetupWizardScreen
 import com.music.vivi.constants.SlimNavBarHeight
@@ -542,6 +544,7 @@ class MainActivity : ComponentActivity() {
 
         val (selectedThemeColorInt) = rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
         val selectedThemeColor = Color(selectedThemeColorInt)
+        val paletteStyle by rememberEnumPreference(ThemePaletteStyleKey, defaultValue = AppPaletteStyle.TONAL_SPOT)
 
         var themeColor by rememberSaveable(stateSaver = ColorSaver) {
             mutableStateOf(selectedThemeColor)
@@ -620,6 +623,7 @@ class MainActivity : ComponentActivity() {
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
             themeColor = themeColor,
+            paletteStyle = paletteStyle,
         ) {
             if (isSetupCompleted && lastSeenStarPromptVersion.isNotEmpty() && lastSeenStarPromptVersion != currentVersion && !hasStarredRepo && !isStarred) {
                 ActionPromptDialog(
