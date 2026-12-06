@@ -17,7 +17,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import kotlin.math.abs
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -28,7 +31,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -51,6 +53,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,6 +66,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -121,6 +125,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -374,129 +381,128 @@ fun Queue(
         collapsedContent = {
             if (useNewPlayerDesign) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 10.dp)
                         .windowInsetsPadding(
                             WindowInsets.systemBars.only(
                                 WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
                             ),
-                        ),
-                ) {
-                    val buttonSize = 36.dp
-                    val iconSize = 18.dp
-                    val queueShape = RoundedCornerShape(
-                        topStart = 18.dp, bottomStart = 18.dp,
-                        topEnd = 6.dp, bottomEnd = 6.dp
-                    )
-                    val middleShape = RoundedCornerShape(6.dp)
-                    val repeatShape = RoundedCornerShape(
-                        topStart = 6.dp, bottomStart = 6.dp,
-                        topEnd = 18.dp, bottomEnd = 18.dp
-                    )
-
-                    PlayerQueueButton(
-                        icon = R.drawable.queue_music,
-                        onClick = { state.expandSoft() },
-                        isActive = false,
-                        shape = queueShape,
-                        modifier = Modifier.size(buttonSize),
-                        textButtonColor = textButtonColor,
-                        iconButtonColor = iconButtonColor,
-                        iconSize = iconSize,
-                        textBackgroundColor = TextBackgroundColor,
-                        playerBackground = playerBackground
-                    )
-
-                    PlayerQueueButton(
-                        icon = R.drawable.timer,
-                        onClick = {
-                            if (sleepTimerEnabled) {
-                                playerConnection.service.sleepTimer.clear()
-                            } else {
-                                showSleepTimerDialog = true
-                            }
-                        },
-                        isActive = sleepTimerEnabled,
-                        enabled = !isListenTogetherGuest,
-                        shape = middleShape,
-                        modifier = Modifier.size(buttonSize),
-                        textButtonColor = textButtonColor,
-                        iconButtonColor = iconButtonColor,
-                        text = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else null,
-                        iconSize = iconSize,
-                        textBackgroundColor = TextBackgroundColor,
-                        playerBackground = playerBackground
-                    )
-
-                    PlayerQueueButton(
-                        icon = R.drawable.lyrics,
-                        onClick = { onToggleLyrics() },
-                        isActive = showInlineLyrics,
-                        shape = middleShape,
-                        modifier = Modifier.size(buttonSize),
-                        textButtonColor = textButtonColor,
-                        iconButtonColor = iconButtonColor,
-                        iconSize = iconSize,
-                        textBackgroundColor = TextBackgroundColor,
-                        playerBackground = playerBackground
-                    )
-
-                    if (showCommentButton) {
-                        PlayerQueueButton(
-                            icon = R.drawable.chat_msg,
-                            onClick = { showCommentSheet = true },
-                            isActive = showCommentSheet,
-                            shape = middleShape,
-                            modifier = Modifier.size(buttonSize),
-                            textButtonColor = textButtonColor,
-                            iconButtonColor = iconButtonColor,
-                            iconSize = iconSize,
-                            textBackgroundColor = TextBackgroundColor,
-                            playerBackground = playerBackground
                         )
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    val isDefaultSurface = playerBackground == PlayerBackgroundStyle.DEFAULT
+                    val toolbarColor = if (isDefaultSurface) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        Color.Black.copy(alpha = 0.28f)
                     }
-
+                    val toolbarBorder = if (isDefaultSurface) {
+                        null
+                    } else {
+                        BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f))
+                    }
                     val shuffleModeEnabledInside by playerConnection.shuffleModeEnabled.collectAsState()
-                    PlayerQueueButton(
-                        icon = R.drawable.shuffle,
-                        onClick = {
-                            playerConnection.player.shuffleModeEnabled = !shuffleModeEnabledInside
-                        },
-                        isActive = shuffleModeEnabledInside,
-                        enabled = !isListenTogetherGuest,
-                        shape = middleShape,
-                        modifier = Modifier.size(buttonSize),
-                        textButtonColor = textButtonColor,
-                        iconButtonColor = iconButtonColor,
-                        iconSize = iconSize,
-                        textBackgroundColor = TextBackgroundColor,
-                        playerBackground = playerBackground
-                    )
 
-                    PlayerQueueButton(
-                        icon = when (repeatMode) {
-                            Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                            Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                            else -> R.drawable.repeat
-                        },
-                        onClick = {
-                            playerConnection.player.toggleRepeatMode()
-                        },
-                        isActive = repeatMode != Player.REPEAT_MODE_OFF,
-                        enabled = !isListenTogetherGuest,
-                        shape = repeatShape,
-                        modifier = Modifier.size(buttonSize),
-                        textButtonColor = textButtonColor,
-                        iconButtonColor = iconButtonColor,
-                        iconSize = iconSize,
-                        textBackgroundColor = TextBackgroundColor,
-                        playerBackground = playerBackground
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = toolbarColor,
+                        border = toolbarBorder,
+                        shadowElevation = if (isDefaultSurface) 2.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .height(52.dp)
+                            .animateContentSize(nonBouncyLayoutSpec(reducedMotion))
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 6.dp)
+                        ) {
+                            PlayerToolbarActionButton(
+                                icon = R.drawable.queue_music,
+                                contentDescription = stringResource(R.string.queue),
+                                onClick = { state.expandSoft() },
+                                isActive = false,
+                                textButtonColor = textButtonColor,
+                                iconButtonColor = iconButtonColor,
+                                playerBackground = playerBackground
+                            )
 
-                    Spacer(modifier = Modifier.weight(1f))
+                            PlayerToolbarActionButton(
+                                icon = R.drawable.timer,
+                                contentDescription = stringResource(R.string.sleep_timer),
+                                onClick = {
+                                    if (sleepTimerEnabled) {
+                                        playerConnection.service.sleepTimer.clear()
+                                    } else {
+                                        showSleepTimerDialog = true
+                                    }
+                                },
+                                isActive = sleepTimerEnabled,
+                                enabled = !isListenTogetherGuest,
+                                text = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else null,
+                                textButtonColor = textButtonColor,
+                                iconButtonColor = iconButtonColor,
+                                playerBackground = playerBackground
+                            )
+
+                            PlayerToolbarActionButton(
+                                icon = R.drawable.lyrics,
+                                contentDescription = stringResource(R.string.lyrics),
+                                onClick = { onToggleLyrics() },
+                                isActive = showInlineLyrics,
+                                textButtonColor = textButtonColor,
+                                iconButtonColor = iconButtonColor,
+                                playerBackground = playerBackground
+                            )
+
+                            if (showCommentButton) {
+                                PlayerToolbarActionButton(
+                                    icon = R.drawable.chat_msg,
+                                    contentDescription = stringResource(R.string.comments),
+                                    onClick = { showCommentSheet = true },
+                                    isActive = showCommentSheet,
+                                    textButtonColor = textButtonColor,
+                                    iconButtonColor = iconButtonColor,
+                                    playerBackground = playerBackground
+                                )
+                            }
+
+                            PlayerToolbarActionButton(
+                                icon = R.drawable.shuffle,
+                                contentDescription = stringResource(R.string.shuffle),
+                                onClick = {
+                                    playerConnection.player.shuffleModeEnabled = !shuffleModeEnabledInside
+                                },
+                                isActive = shuffleModeEnabledInside,
+                                enabled = !isListenTogetherGuest,
+                                textButtonColor = textButtonColor,
+                                iconButtonColor = iconButtonColor,
+                                playerBackground = playerBackground
+                            )
+
+                            PlayerToolbarActionButton(
+                                icon = when (repeatMode) {
+                                    Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                                    Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                    else -> R.drawable.repeat
+                                },
+                                contentDescription = stringResource(R.string.repeat),
+                                onClick = {
+                                    playerConnection.player.toggleRepeatMode()
+                                },
+                                isActive = repeatMode != Player.REPEAT_MODE_OFF,
+                                enabled = !isListenTogetherGuest,
+                                textButtonColor = textButtonColor,
+                                iconButtonColor = iconButtonColor,
+                                playerBackground = playerBackground
+                            )
+                        }
+                    }
 
                     val moreInteractionSource = remember { MutableInteractionSource() }
                     val isMorePressed by moreInteractionSource.collectIsPressedAsState()
@@ -506,42 +512,49 @@ fun Queue(
                         label = "moreButtonPressScale"
                     )
 
-                    Box(
+                    FilledIconButton(
+                        onClick = {
+                            menuState.show {
+                                PlayerMenu(
+                                    mediaMetadata = mediaMetadata,
+                                    navController = navController,
+                                    playerBottomSheetState = playerBottomSheetState,
+                                    onShowDetailsDialog = {
+                                        mediaMetadata?.id?.let {
+                                            bottomSheetPageState.show {
+                                                ShowMediaInfo(it)
+                                            }
+                                        }
+                                    },
+                                    onDismiss = menuState::dismiss
+                                )
+                            }
+                        },
+                        interactionSource = moreInteractionSource,
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = if (isDefaultSurface) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                textButtonColor
+                            },
+                            contentColor = if (isDefaultSurface) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                iconButtonColor
+                            }
+                        ),
                         modifier = Modifier
-                            .size(buttonSize)
+                            .size(48.dp)
                             .graphicsLayer {
                                 scaleX = moreScale
                                 scaleY = moreScale
                             }
-                            .clip(CircleShape)
-                            .background(textButtonColor)
-                            .clickable(
-                                interactionSource = moreInteractionSource,
-                                indication = androidx.compose.material3.ripple(),
-                            ) {
-                                menuState.show {
-                                    PlayerMenu(
-                                        mediaMetadata = mediaMetadata,
-                                        navController = navController,
-                                        playerBottomSheetState = playerBottomSheetState,
-                                        onShowDetailsDialog = {
-                                            mediaMetadata?.id?.let {
-                                                bottomSheetPageState.show {
-                                                    ShowMediaInfo(it)
-                                                }
-                                            }
-                                        },
-                                        onDismiss = menuState::dismiss
-                                    )
-                                }
-                            },
-                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.more_vert),
                             contentDescription = stringResource(R.string.more_options),
-                            modifier = Modifier.size(iconSize),
-                            tint = iconButtonColor
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -1511,21 +1524,21 @@ private fun QueueToolbarButton(
     }
 }
 
+/**
+ * Circular M3 FloatingToolbar item with unboxed resting state and tonal pill active fill.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerQueueButton(
+private fun PlayerToolbarActionButton(
     icon: Int,
+    contentDescription: String,
     onClick: () -> Unit,
     isActive: Boolean,
     enabled: Boolean = true,
-    shape: RoundedCornerShape,
-    modifier: Modifier = Modifier,
     text: String? = null,
     textButtonColor: Color,
     iconButtonColor: Color,
-    iconSize: androidx.compose.ui.unit.Dp,
-    textBackgroundColor: Color,
-    playerBackground: PlayerBackgroundStyle
+    playerBackground: PlayerBackgroundStyle,
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val reducedMotion = rememberReducedMotion()
@@ -1535,82 +1548,88 @@ private fun PlayerQueueButton(
     val pressScale by animateFloatAsState(
         targetValue = if (!reducedMotion && enabled && isPressed) 0.92f else 1f,
         animationSpec = motionScheme.fastSpatialSpec(),
-        label = "playerQueueButtonScale"
+        label = "playerToolbarButtonScale"
     )
 
-    val inactiveContainerColor = when (playerBackground) {
-        PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.surfaceContainerHighest
-        PlayerBackgroundStyle.BLUR,
-        PlayerBackgroundStyle.GRADIENT,
-        PlayerBackgroundStyle.GLOW_ANIMATED,
-        PlayerBackgroundStyle.APPLE_MUSIC,
-        PlayerBackgroundStyle.LIVE_MESH -> Color.White.copy(alpha = 0.14f)
+    val isDefaultSurface = playerBackground == PlayerBackgroundStyle.DEFAULT
+    val activeContainerColor = if (isDefaultSurface) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        textButtonColor
+    }
+    val activeContentColor = if (isDefaultSurface) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        iconButtonColor
+    }
+    val inactiveContentColor = if (isDefaultSurface) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        Color.White.copy(alpha = 0.88f)
     }
 
     val containerColor by animateColorAsState(
-        targetValue = if (isActive) textButtonColor else inactiveContainerColor,
+        targetValue = if (isActive) activeContainerColor else Color.Transparent,
         animationSpec = motionScheme.fastEffectsSpec(),
-        label = "playerQueueButtonContainer"
+        label = "playerToolbarContainer"
     )
-
-    val inactiveContentTint = when (playerBackground) {
-        PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.onSurfaceVariant
-        PlayerBackgroundStyle.BLUR,
-        PlayerBackgroundStyle.GRADIENT,
-        PlayerBackgroundStyle.GLOW_ANIMATED,
-        PlayerBackgroundStyle.APPLE_MUSIC,
-        PlayerBackgroundStyle.LIVE_MESH -> Color.White.copy(alpha = 0.92f)
-    }
-
     val contentTint by animateColorAsState(
-        targetValue = if (isActive) iconButtonColor else inactiveContentTint,
+        targetValue = if (isActive) activeContentColor else inactiveContentColor,
         animationSpec = motionScheme.fastEffectsSpec(),
-        label = "playerQueueButtonTint"
+        label = "playerToolbarTint"
     )
-
-    val alphaFactor = if (enabled) 1f else 0.38f
 
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .height(48.dp)
+            .widthIn(min = 40.dp)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(shape)
-            .background(containerColor)
+            .semantics { this.contentDescription = contentDescription }
             .clickable(
                 enabled = enabled,
+                role = Role.Button,
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
+                indication = null,
                 onClick = onClick
             )
-            .alpha(alphaFactor),
+            .alpha(if (enabled) 1f else 0.38f),
         contentAlignment = Alignment.Center
     ) {
-        if (text != null) {
-            Text(
-                text = text,
-                color = contentTint,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum"
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
-                    .basicMarquee()
-            )
-        } else {
-            Icon(
-                painter = painterResource(id = icon),
-                contentDescription = null,
-                modifier = Modifier.size(iconSize),
-                tint = contentTint
-            )
+        Box(
+            modifier = Modifier
+                .height(40.dp)
+                .widthIn(min = 40.dp)
+                .clip(CircleShape)
+                .background(containerColor)
+                .indication(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple()
+                )
+                .padding(horizontal = if (text != null) 12.dp else 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = contentTint,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(id = icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(21.dp),
+                    tint = contentTint
+                )
+            }
         }
     }
 }
