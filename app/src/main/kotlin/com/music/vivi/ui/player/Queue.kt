@@ -12,7 +12,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
@@ -24,6 +26,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -43,7 +46,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,26 +60,25 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -107,6 +108,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -153,6 +155,7 @@ import com.music.vivi.ui.menu.QueueMenu
 import com.music.vivi.ui.menu.SelectionMediaMetadataMenu
 import com.music.vivi.ui.screens.CommentSheet
 import com.music.vivi.ui.utils.ShowMediaInfo
+import com.music.vivi.ui.utils.isScrollingUp
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
 import com.music.vivi.utils.listItemShape
@@ -226,6 +229,8 @@ fun Queue(
     onToggleLyrics: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
     val haptic = LocalHapticFeedback.current
     val clipboardManager = LocalClipboard.current
     val menuState = LocalMenuState.current
@@ -366,8 +371,6 @@ fun Queue(
         },
         collapsedContent = {
             if (useNewPlayerDesign) {
-                val motionScheme = MaterialTheme.motionScheme
-                val reducedMotion = rememberReducedMotion()
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -725,14 +728,14 @@ fun Queue(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     AsyncImage(
                         model = mediaMetadata?.thumbnailUrl?.resize(120, 120),
                         contentDescription = null,
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                     )
 
                     Spacer(Modifier.width(12.dp))
@@ -741,7 +744,7 @@ fun Queue(
                         Text(
                             text = mediaMetadata?.title.orEmpty(),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -754,6 +757,43 @@ fun Queue(
                         )
                     }
 
+                    val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                    val repeatDescription = stringResource(R.string.repeat)
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                        tooltip = { PlainTooltip { Text(repeatDescription) } },
+                        state = rememberTooltipState(),
+                    ) {
+                        FilledTonalIconButton(
+                            onClick = { playerConnection.player.toggleRepeatMode() },
+                            enabled = !isListenTogetherGuest,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = if (repeatActive) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                contentColor = if (repeatActive) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            ),
+                            modifier = Modifier.padding(end = 6.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    when (repeatMode) {
+                                        Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                                        Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                        else -> R.drawable.repeat
+                                    }
+                                ),
+                                contentDescription = repeatDescription,
+                            )
+                        }
+                    }
+
                     val likeDescription = if (currentSong?.song?.liked == true) stringResource(R.string.action_remove_like) else stringResource(R.string.action_like)
                     TooltipBox(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -762,7 +802,7 @@ fun Queue(
                     ) {
                         FilledTonalIconButton(
                             onClick = playerConnection::toggleLike,
-                            modifier = Modifier.padding(end = 8.dp)
+                            modifier = Modifier.padding(end = 6.dp)
                         ) {
                             Icon(
                                 painter = painterResource(
@@ -771,23 +811,6 @@ fun Queue(
                                 ),
                                 contentDescription = likeDescription,
                                 tint = if (currentSong?.song?.liked == true) MaterialTheme.colorScheme.error else LocalContentColor.current
-                            )
-                        }
-                    }
-
-                    val lockDescription = if (locked) stringResource(R.string.unlock_queue) else stringResource(R.string.lock_queue)
-                    TooltipBox(
-                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                        tooltip = { PlainTooltip { Text(lockDescription) } },
-                        state = rememberTooltipState(),
-                    ) {
-                        FilledTonalIconButton(
-                            onClick = { locked = !locked },
-                            modifier = Modifier.padding(end = 8.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(if (locked) R.drawable.lock else R.drawable.lock_open),
-                                contentDescription = lockDescription,
                             )
                         }
                     }
@@ -820,121 +843,6 @@ fun Queue(
                             Icon(
                                 painter = painterResource(R.drawable.more_vert),
                                 contentDescription = moreDescription,
-                            )
-                        }
-                    }
-                }
-
-                FlowRow(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                ) {
-                    ToggleButton(
-                        checked = shuffleModeEnabled,
-                        onCheckedChange = { checked ->
-                            coroutineScope.launch {
-                                lazyListState.animateScrollToItem(
-                                    if (shuffleModeEnabled) currentWindowIndex else 0,
-                                )
-                            }.invokeOnCompletion {
-                                playerConnection.player.shuffleModeEnabled = checked
-                            }
-                        },
-                        enabled = !isListenTogetherGuest,
-                        shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.shuffle),
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                        Text(
-                            text = stringResource(R.string.shuffle),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                            )
-                    }
-
-                    ToggleButton(
-                        checked = repeatMode != Player.REPEAT_MODE_OFF,
-                        onCheckedChange = {
-                            playerConnection.player.toggleRepeatMode()
-                        },
-                        enabled = !isListenTogetherGuest,
-                        shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                when (repeatMode) {
-                                    Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                                    Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                                    else -> R.drawable.repeat
-                                }
-                            ),
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                        Text(
-                            text = stringResource(R.string.repeat),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    ToggleButton(
-                        checked = false,
-                        onCheckedChange = {
-                            Toast.makeText(context, context.getString(R.string.starting_radio), Toast.LENGTH_SHORT).show()
-                            playerConnection.startRadioSeamlessly()
-                        },
-                        enabled = !isListenTogetherGuest,
-                        shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                painter = painterResource(R.drawable.radio),
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                            Text(
-                                text = stringResource(R.string.start_an_radio),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1087,6 +995,9 @@ fun Queue(
             }
 
             Box(modifier = Modifier.weight(1f)) {
+                val isListScrollingUp = lazyListState.isScrollingUp()
+                val showBottomToolbar = !inSelectMode && (isListScrollingUp || !lazyListState.canScrollBackward)
+
                 LazyColumn(
                     state = lazyListState,
                     contentPadding =
@@ -1095,7 +1006,7 @@ fun Queue(
                             .add(
                                 WindowInsets(
                                     top = 8.dp,
-                                    bottom = ListItemHeight + 8.dp,
+                                    bottom = ListItemHeight + 88.dp,
                                 ),
                             ).asPaddingValues(),
                     modifier = Modifier
@@ -1370,17 +1281,147 @@ fun Queue(
                     }
                 }
 
+                val scrimSurface = background.copy(alpha = 0.90f)
+                AnimatedVisibility(
+                    visible = showBottomToolbar,
+                    enter = fadeIn(if (reducedMotion) snap() else motionScheme.fastEffectsSpec()),
+                    exit = fadeOut(if (reducedMotion) snap() else motionScheme.fastEffectsSpec()),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, scrimSurface)
+                                )
+                            )
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showBottomToolbar,
+                    enter = if (reducedMotion) {
+                        fadeIn(snap())
+                    } else {
+                        slideInVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } +
+                            fadeIn(motionScheme.fastEffectsSpec())
+                    },
+                    exit = if (reducedMotion) {
+                        fadeOut(snap())
+                    } else {
+                        slideOutVertically(animationSpec = motionScheme.fastSpatialSpec()) { it } +
+                            fadeOut(motionScheme.fastEffectsSpec())
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(
+                            WindowInsets.systemBars.only(
+                                WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                            )
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            ),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.height(56.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            ) {
+                                QueueToolbarButton(
+                                    icon = R.drawable.shuffle,
+                                    contentDescription = stringResource(R.string.shuffle),
+                                    selected = shuffleModeEnabled,
+                                    enabled = !isListenTogetherGuest,
+                                    reducedMotion = reducedMotion,
+                                    onClick = {
+                                        val targetShuffle = !shuffleModeEnabled
+                                        coroutineScope.launch {
+                                            lazyListState.animateScrollToItem(
+                                                if (shuffleModeEnabled) currentWindowIndex.coerceAtLeast(0) else 0,
+                                            )
+                                        }.invokeOnCompletion {
+                                            playerConnection.player.shuffleModeEnabled = targetShuffle
+                                        }
+                                    }
+                                )
+
+                                QueueToolbarButton(
+                                    icon = R.drawable.radio,
+                                    contentDescription = stringResource(R.string.start_an_radio),
+                                    selected = false,
+                                    enabled = !isListenTogetherGuest,
+                                    reducedMotion = reducedMotion,
+                                    onClick = {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.starting_radio),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        playerConnection.startRadioSeamlessly()
+                                    }
+                                )
+
+                                QueueToolbarButton(
+                                    icon = if (locked) R.drawable.lock else R.drawable.lock_open,
+                                    contentDescription = if (locked) {
+                                        stringResource(R.string.unlock_queue)
+                                    } else {
+                                        stringResource(R.string.lock_queue)
+                                    },
+                                    selected = locked,
+                                    enabled = true,
+                                    reducedMotion = reducedMotion,
+                                    onClick = { locked = !locked }
+                                )
+                            }
+                        }
+
+                        FloatingActionButton(
+                            onClick = { state.collapseSoft() },
+                            shape = CircleShape,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.keyboard_arrow_down),
+                                contentDescription = stringResource(R.string.collapse_queue),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                }
+
+                val snackbarBottomPadding by animateDpAsState(
+                    targetValue = (if (showBottomToolbar) 84.dp else 16.dp) +
+                        WindowInsets.systemBars
+                            .asPaddingValues()
+                            .calculateBottomPadding(),
+                    animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
+                    label = "queueSnackbarBottomPadding"
+                )
+
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier =
                     Modifier
-                        .padding(
-                            bottom =
-                            ListItemHeight +
-                                    WindowInsets.systemBars
-                                        .asPaddingValues()
-                                        .calculateBottomPadding(),
-                        )
+                        .padding(bottom = snackbarBottomPadding)
                         .align(Alignment.BottomCenter),
                 )
             }
@@ -1392,6 +1433,79 @@ fun Queue(
             videoId = mediaMetadata?.id ?: "",
             onDismiss = { showCommentSheet = false }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun QueueToolbarButton(
+    icon: Int,
+    contentDescription: String,
+    selected: Boolean,
+    enabled: Boolean,
+    reducedMotion: Boolean,
+    onClick: () -> Unit,
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (!reducedMotion && enabled && isPressed) 0.92f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "queueToolbarButtonScale"
+    )
+
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            Color.Transparent
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "queueToolbarButtonContainer"
+    )
+
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "queueToolbarButtonContent"
+    )
+
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(contentDescription) } },
+        state = rememberTooltipState(),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .clip(CircleShape)
+                .background(containerColor)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = onClick
+                )
+                .alpha(if (enabled) 1f else 0.38f),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = icon),
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 
