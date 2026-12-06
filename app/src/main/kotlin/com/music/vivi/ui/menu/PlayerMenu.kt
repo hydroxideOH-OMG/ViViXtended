@@ -86,7 +86,6 @@ import com.music.vivi.listentogether.ListenTogetherEvent
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.ui.component.BottomSheetState
-import com.music.vivi.ui.component.ExpressiveMenuBadge
 import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
 import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
 import com.music.vivi.ui.component.ExpressiveQuickAction
@@ -216,7 +215,6 @@ fun PlayerMenu(
     }
 
     val isInLibrary = librarySong?.song?.inLibrary != null
-    val isDownloaded = download?.state == Download.STATE_COMPLETED
     val subtitleText = buildString {
         append(mediaMetadata.artists.joinToString { it.name })
         if (!mediaMetadata.album?.title.isNullOrBlank()) {
@@ -250,37 +248,6 @@ fun PlayerMenu(
                 title = mediaMetadata.title,
                 subtitle = subtitleText.ifBlank { null },
                 shape = headerShape,
-                badge = when {
-                    isCasting -> {
-                        {
-                            ExpressiveMenuBadge(
-                                text = stringResource(R.string.cast),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                leadingIcon = R.drawable.cast
-                            )
-                        }
-                    }
-                    isDownloaded -> {
-                        {
-                            ExpressiveMenuBadge(
-                                text = stringResource(R.string.downloaded),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                leadingIcon = R.drawable.offline
-                            )
-                        }
-                    }
-                    isInLibrary -> {
-                        {
-                            ExpressiveMenuBadge(
-                                text = stringResource(R.string.in_library),
-                                leadingIcon = R.drawable.library_add_check
-                            )
-                        }
-                    }
-                    else -> null
-                }
             )
         }
 
@@ -648,10 +615,10 @@ fun PlayerMenu(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         if (isModifiedRate) {
-                                            ExpressiveMenuBadge(
+                                            Text(
                                                 text = rateBadgeText,
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
                                             )
                                         }
                                         Icon(
