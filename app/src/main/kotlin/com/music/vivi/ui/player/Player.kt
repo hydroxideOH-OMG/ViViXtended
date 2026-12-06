@@ -135,6 +135,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -1833,20 +1834,10 @@ fun BottomSheetPlayer(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 if (useNewPlayerDesign) {
-                    val shareShape = RoundedCornerShape(
-                        topStart = 50.dp, bottomStart = 50.dp,
-                        topEnd = 6.dp, bottomEnd = 6.dp
-                    )
-
-                    val favShape = RoundedCornerShape(
-                        topStart = 6.dp, bottomStart = 6.dp,
-                        topEnd = 50.dp, bottomEnd = 50.dp
-                    )
-
-                    val middleShape = RoundedCornerShape(6.dp)
+                    val liked = currentSong?.song?.liked == true
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AnimatedContent(
@@ -1868,16 +1859,16 @@ fun BottomSheetPlayer(
                                     animationSpec = motionScheme.fastSpatialSpec(),
                                     label = "fullscreenPressScale"
                                 )
-                                FilledIconButton(
+                                FilledTonalIconButton(
                                     onClick = { isFullScreen = !isFullScreen },
                                     interactionSource = fullscreenInteractionSource,
-                                    shape = shareShape,
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = textButtonColor,
-                                        contentColor = iconButtonColor,
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = if (isFullScreen) textButtonColor else sideButtonContainerColor,
+                                        contentColor = if (isFullScreen) iconButtonColor else sideButtonContentColor,
                                     ),
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(40.dp)
                                         .graphicsLayer {
                                             scaleX = fullscreenScale
                                             scaleY = fullscreenScale
@@ -1910,12 +1901,13 @@ fun BottomSheetPlayer(
                                             contentDescription = stringResource(
                                                 if (fullScreen) R.string.player_fullscreen_exit else R.string.player_fullscreen_enter
                                             ),
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
                             } else {
-                                FilledIconButton(
+                                val isDownloaded = download?.state == Download.STATE_COMPLETED
+                                FilledTonalIconButton(
                                     onClick = {
                                         mediaMetadata?.let { meta ->
                                             when (download?.state) {
@@ -1947,31 +1939,31 @@ fun BottomSheetPlayer(
                                             }
                                         }
                                     },
-                                    shape = shareShape,
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = textButtonColor,
-                                        contentColor = iconButtonColor,
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = if (isDownloaded) textButtonColor else sideButtonContainerColor,
+                                        contentColor = if (isDownloaded) iconButtonColor else sideButtonContentColor,
                                     ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier.size(40.dp),
                                 ) {
                                     when (download?.state) {
                                         Download.STATE_COMPLETED -> {
                                             Icon(
                                                 painter = painterResource(R.drawable.offline),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                         Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
                                             CircularWavyProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
+                                                modifier = Modifier.size(20.dp),
                                             )
                                         }
                                         else -> {
                                             Icon(
                                                 painter = painterResource(R.drawable.download),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
@@ -1992,7 +1984,7 @@ fun BottomSheetPlayer(
                         ) { showLyrics ->
                             if (showLyrics) {
                                 val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
-                                FilledIconButton(
+                                FilledTonalIconButton(
                                     onClick = {
                                         menuState.show {
                                             LyricsMenu(
@@ -2010,37 +2002,39 @@ fun BottomSheetPlayer(
                                             )
                                         }
                                     },
-                                    shape = favShape,
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = textButtonColor,
-                                        contentColor = iconButtonColor,
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = sideButtonContainerColor,
+                                        contentColor = sideButtonContentColor,
                                     ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier.size(40.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.more_horiz),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
+                                        contentDescription = stringResource(R.string.more_options),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             } else {
                                 FilledIconButton(
                                     onClick = playerConnection::toggleLike,
-                                    shape = favShape,
+                                    shape = CircleShape,
                                     colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = textButtonColor,
-                                        contentColor = iconButtonColor,
+                                        containerColor = if (liked) textButtonColor else sideButtonContainerColor,
+                                        contentColor = if (liked) iconButtonColor else sideButtonContentColor,
                                     ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier.size(40.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(
-                                            if (currentSong?.song?.liked == true)
-                                                R.drawable.favorite
-                                            else R.drawable.favorite_border
+                                            if (liked) R.drawable.favorite else R.drawable.favorite_border
                                         ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
+                                        contentDescription = if (liked) {
+                                            stringResource(R.string.action_remove_like)
+                                        } else {
+                                            stringResource(R.string.action_like)
+                                        },
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
