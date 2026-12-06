@@ -35,7 +35,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -86,11 +85,14 @@ import com.music.vivi.listentogether.ListenTogetherEvent
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.ui.component.BottomSheetState
+import com.music.vivi.ui.component.ExpressiveMenuBadge
+import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
+import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
+import com.music.vivi.ui.component.ExpressiveQuickAction
+import com.music.vivi.ui.component.ExpressiveQuickActionRow
 import com.music.vivi.ui.component.ListDialog
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
-import com.music.vivi.ui.component.NewAction
-import com.music.vivi.ui.component.NewActionGrid
 import com.music.vivi.ui.component.VolumeSlider
 import com.music.vivi.constants.EnableSaavnStreamingKey
 import com.music.vivi.constants.PlaybackPitchKey
@@ -132,6 +134,8 @@ fun PlayerMenu(
     val librarySong by database.song(mediaMetadata.id).collectAsState(initial = null)
     val coroutineScope = rememberCoroutineScope()
     val (saavnEnabled) = rememberPreference(EnableSaavnStreamingKey, defaultValue = false)
+    val tempo by rememberPreference(PlaybackTempoKey, defaultValue = 1.0f)
+    val transposeValue by rememberPreference(PlaybackPitchKey, defaultValue = 0)
 
     val download by LocalDownloadUtil.current.getDownload(mediaMetadata.id)
         .collectAsState(initial = null)
@@ -210,84 +214,142 @@ fun PlayerMenu(
         )
     }
 
-    if (isQueueTrigger != true) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(top = 24.dp, bottom = 6.dp),
-        ) {
-            // Show Cast indicator when casting
-            if (isCasting && castDeviceName != null) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.cast),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.casting_to, castDeviceName ?: ""),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            
-            VolumeSlider(
-                value = if (isCasting) castVolume else playerVolume.value,
-                onValueChange = { volume ->
-                    if (isCasting) {
-                        castHandler?.setVolume(volume)
-                    } else {
-                        playerConnection.service.playerVolume.value = volume
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                accentColor = MaterialTheme.colorScheme.primary
-            )
+    val isInLibrary = librarySong?.song?.inLibrary != null
+    val isDownloaded = download?.state == Download.STATE_COMPLETED
+    val subtitleText = buildString {
+        append(mediaMetadata.artists.joinToString { it.name })
+        if (!mediaMetadata.album?.title.isNullOrBlank()) {
+            append(" • ")
+            append(mediaMetadata.album?.title)
         }
     }
-
-    Spacer(modifier = Modifier.height(20.dp))
-
-    HorizontalDivider()
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    val configuration = LocalConfiguration.current
-    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
     LazyColumn(
         contentPadding = PaddingValues(
             start = 0.dp,
-            top = 0.dp,
+            top = 4.dp,
             end = 0.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            bottom = 12.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
+            val headerShape = if (isQueueTrigger != true) {
+                RoundedCornerShape(
+                    topStart = 20.dp,
+                    topEnd = 20.dp,
+                    bottomStart = 6.dp,
+                    bottomEnd = 6.dp
+                )
+            } else {
+                RoundedCornerShape(20.dp)
+            }
+
+            ExpressiveMenuHeaderCard(
+                artworkUrl = mediaMetadata.thumbnailUrl,
+                title = mediaMetadata.title,
+                subtitle = subtitleText.ifBlank { null },
+                shape = headerShape,
+                badge = when {
+                    isCasting -> {
+                        {
+                            ExpressiveMenuBadge(
+                                text = stringResource(R.string.cast),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                leadingIcon = R.drawable.cast
+                            )
+                        }
+                    }
+                    isDownloaded -> {
+                        {
+                            ExpressiveMenuBadge(
+                                text = stringResource(R.string.downloaded),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                leadingIcon = R.drawable.offline
+                            )
+                        }
+                    }
+                    isInLibrary -> {
+                        {
+                            ExpressiveMenuBadge(
+                                text = stringResource(R.string.in_library),
+                                leadingIcon = R.drawable.library_add_check
+                            )
+                        }
+                    }
+                    else -> null
+                }
+            )
+        }
+
+        if (isQueueTrigger != true) {
+            item {
+                Spacer(modifier = Modifier.height(3.dp))
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = 6.dp,
+                        topEnd = 6.dp,
+                        bottomStart = 20.dp,
+                        bottomEnd = 20.dp
+                    ),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        if (isCasting && castDeviceName != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.cast),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.casting_to, castDeviceName ?: ""),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        VolumeSlider(
+                            value = if (isCasting) castVolume else playerVolume.value,
+                            onValueChange = { volume ->
+                                if (isCasting) {
+                                    castHandler?.setVolume(volume)
+                                } else {
+                                    playerConnection.service.playerVolume.value = volume
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            accentColor = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
             val startingRadioText = stringResource(R.string.starting_radio)
-            NewActionGrid(
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveQuickActionRow(
                 actions = listOfNotNull(
                     if (!isListenTogetherGuest) {
-                        NewAction(
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.radio),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(32.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            text = stringResource(R.string.start_an_radio),
+                        ExpressiveQuickAction(
+                            icon = R.drawable.radio,
+                            label = stringResource(R.string.start_an_radio),
                             onClick = {
                                 Toast.makeText(context, startingRadioText, Toast.LENGTH_SHORT).show()
                                 playerConnection.startRadioSeamlessly()
@@ -295,28 +357,14 @@ fun PlayerMenu(
                             }
                         )
                     } else null,
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.playlist_add),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.add_to_an_playlist),
+                    ExpressiveQuickAction(
+                        icon = R.drawable.playlist_add,
+                        label = stringResource(R.string.add_to_an_playlist),
                         onClick = { showChoosePlaylistDialog = true }
                     ),
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.share),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.share),
+                    ExpressiveQuickAction(
+                        icon = R.drawable.share,
+                        label = stringResource(R.string.share),
                         onClick = {
                             val intent = android.content.Intent().apply {
                                 action = android.content.Intent.ACTION_SEND
@@ -330,41 +378,129 @@ fun PlayerMenu(
                             onDismiss()
                         }
                     )
-                ),
-                columns = if (isListenTogetherGuest) 2 else 3,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
+                )
             )
+        }
+
+        item {
+            ExpressiveMenuSectionLabel(stringResource(R.string.player_menu_library_media))
         }
 
         item {
             Material3MenuGroup(
                 expressive = true,
                 items = buildList {
-                    // ── Single smart Retry button ────────────────────────────
-                    // Always visible. Re-triggers the full resolution chain.
                     add(
                         Material3MenuItemData(
-                            title = { Text(text = stringResource(R.string.retry_stream)) },
-                            description = {
+                            title = {
                                 Text(
-                                    text = if (saavnEnabled)
-                                        stringResource(R.string.retry_stream_desc_saavn)
-                                    else
-                                        stringResource(R.string.retry_stream_desc_yt)
+                                    text = stringResource(
+                                        if (isInLibrary) R.string.remove_from_library
+                                        else R.string.add_to_library
+                                    )
                                 )
                             },
                             icon = {
                                 Icon(
-                                    painter = painterResource(R.drawable.replay),
+                                    painter = painterResource(
+                                        if (isInLibrary) R.drawable.library_add_check
+                                        else R.drawable.library_add
+                                    ),
                                     contentDescription = null,
-                                    modifier = Modifier.size(24.dp)
                                 )
                             },
+                            iconContainerColor = if (isInLibrary) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                null
+                            },
+                            iconContentColor = if (isInLibrary) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                null
+                            },
                             onClick = {
-                                playerConnection.service.retryCurrentStream()
+                                playerConnection.toggleLibrary()
                                 onDismiss()
                             }
                         )
+                    )
+
+                    add(
+                        when (download?.state) {
+                            Download.STATE_COMPLETED -> {
+                                Material3MenuItemData(
+                                    title = { Text(text = stringResource(R.string.remove_download)) },
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.offline),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = {
+                                        DownloadService.sendRemoveDownload(
+                                            context,
+                                            ExoDownloadService::class.java,
+                                            mediaMetadata.id,
+                                            false,
+                                        )
+                                    }
+                                )
+                            }
+
+                            Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
+                                Material3MenuItemData(
+                                    title = { Text(text = stringResource(R.string.downloading)) },
+                                    icon = {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    },
+                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = {
+                                        DownloadService.sendRemoveDownload(
+                                            context,
+                                            ExoDownloadService::class.java,
+                                            mediaMetadata.id,
+                                            false,
+                                        )
+                                    }
+                                )
+                            }
+
+                            else -> {
+                                Material3MenuItemData(
+                                    title = { Text(text = stringResource(R.string.action_download)) },
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.download),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        database.transaction {
+                                            insert(mediaMetadata)
+                                        }
+                                        val downloadRequest =
+                                            DownloadRequest
+                                                .Builder(mediaMetadata.id, mediaMetadata.id.toUri())
+                                                .setCustomCacheKey(mediaMetadata.id)
+                                                .setData(mediaMetadata.title.toByteArray())
+                                                .build()
+                                        DownloadService.sendAddDownload(
+                                            context,
+                                            ExoDownloadService::class.java,
+                                            downloadRequest,
+                                            false,
+                                        )
+                                    }
+                                )
+                            }
+                        }
                     )
 
                     if (artists.isNotEmpty()) {
@@ -382,7 +518,13 @@ fun PlayerMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.artist),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = {
@@ -397,6 +539,7 @@ fun PlayerMenu(
                             )
                         )
                     }
+
                     if (mediaMetadata.album != null) {
                         add(
                             Material3MenuItemData(
@@ -412,7 +555,13 @@ fun PlayerMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.album),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = {
@@ -423,125 +572,13 @@ fun PlayerMenu(
                             )
                         )
                     }
-                    // Add to Library option
-                    val isInLibrary = librarySong?.song?.inLibrary != null
-                    add(
-                        Material3MenuItemData(
-                            title = { 
-                                Text(
-                                    text = stringResource(
-                                        if (isInLibrary) R.string.remove_from_library
-                                        else R.string.add_to_library
-                                    )
-                                )
-                            },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(
-                                        if (isInLibrary) R.drawable.library_add_check
-                                        else R.drawable.library_add
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            },
-                            onClick = {
-                                playerConnection.toggleLibrary()
-                                onDismiss()
-                            }
-                        )
-                    )
                 }
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
         item {
-            Material3MenuGroup(
-                expressive = true,
-                items = listOf(
-                    when (download?.state) {
-                        Download.STATE_COMPLETED -> {
-                            Material3MenuItemData(
-                                title = {
-                                    Text(
-                                        text = stringResource(R.string.remove_download)
-                                    )
-                                },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.offline),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-                                onClick = {
-                                    DownloadService.sendRemoveDownload(
-                                        context,
-                                        ExoDownloadService::class.java,
-                                        mediaMetadata.id,
-                                        false,
-                                    )
-                                }
-                            )
-                        }
-
-                        Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.downloading)) },
-                                icon = {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                },
-                                onClick = {
-                                    DownloadService.sendRemoveDownload(
-                                        context,
-                                        ExoDownloadService::class.java,
-                                        mediaMetadata.id,
-                                        false,
-                                    )
-                                }
-                            )
-                        }
-
-                        else -> {
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.action_download)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.download),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-                                onClick = {
-                                    database.transaction {
-                                        insert(mediaMetadata)
-                                    }
-                                    val downloadRequest =
-                                        DownloadRequest
-                                            .Builder(mediaMetadata.id, mediaMetadata.id.toUri())
-                                            .setCustomCacheKey(mediaMetadata.id)
-                                            .setData(mediaMetadata.title.toByteArray())
-                                            .build()
-                                    DownloadService.sendAddDownload(
-                                        context,
-                                        ExoDownloadService::class.java,
-                                        downloadRequest,
-                                        false,
-                                    )
-                                }
-                            )
-                        }
-                    }
-                )
-            )
+            ExpressiveMenuSectionLabel(stringResource(R.string.player_menu_playback_audio))
         }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
 
         item {
             Material3MenuGroup(
@@ -549,17 +586,25 @@ fun PlayerMenu(
                 items = buildList {
                     add(
                         Material3MenuItemData(
-                            title = { Text(text = stringResource(R.string.details)) },
-                            description = { Text(text = stringResource(R.string.details_desc)) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.info),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp)
+                            title = { Text(text = stringResource(R.string.retry_stream)) },
+                            description = {
+                                Text(
+                                    text = if (saavnEnabled)
+                                        stringResource(R.string.retry_stream_desc_saavn)
+                                    else
+                                        stringResource(R.string.retry_stream_desc_yt)
                                 )
                             },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.replay),
+                                    contentDescription = null,
+                                )
+                            },
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             onClick = {
-                                onShowDetailsDialog()
+                                playerConnection.service.retryCurrentStream()
                                 onDismiss()
                             }
                         )
@@ -574,7 +619,13 @@ fun PlayerMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.equalizer),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = {
@@ -583,6 +634,16 @@ fun PlayerMenu(
                                 }
                             )
                         )
+
+                        val isModifiedRate = tempo != 1.0f || transposeValue != 0
+                        val rateBadgeText = buildString {
+                            append("x$tempo")
+                            if (transposeValue != 0) {
+                                append(" • ")
+                                if (transposeValue > 0) append("+")
+                                append(transposeValue)
+                            }
+                        }
                         add(
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.advanced)) },
@@ -591,8 +652,26 @@ fun PlayerMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.tune),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
                                     )
+                                },
+                                trailingContent = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (isModifiedRate) {
+                                            ExpressiveMenuBadge(
+                                                text = rateBadgeText,
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
+                                        }
+                                        Icon(
+                                            painter = painterResource(R.drawable.navigate_next),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 },
                                 onClick = {
                                     showPitchTempoDialog = true
@@ -600,6 +679,30 @@ fun PlayerMenu(
                             )
                         )
                     }
+
+                    add(
+                        Material3MenuItemData(
+                            title = { Text(text = stringResource(R.string.details)) },
+                            description = { Text(text = stringResource(R.string.details_desc)) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.info),
+                                    contentDescription = null,
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.navigate_next),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = {
+                                onShowDetailsDialog()
+                                onDismiss()
+                            }
+                        )
+                    )
                 }
             )
         }

@@ -66,6 +66,15 @@ object LyricsTranslationHelper {
     )
     val clearTranscriptionsTrigger: SharedFlow<Unit> = _clearTranscriptionsTrigger.asSharedFlow()
 
+    private val _retranslateTrigger = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
+    val retranslateTrigger: SharedFlow<String> = _retranslateTrigger.asSharedFlow()
+
+    @Volatile
+    private var forceRetranslateSongId: String? = null
+
     private val _translationSaved = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
         onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
@@ -356,6 +365,59 @@ object LyricsTranslationHelper {
         _clearTranscriptionsTrigger.tryEmit(Unit)
     }
 
+    fun markForceRetranslate(songId: String) {
+        if (songId.isNotBlank()) {
+            forceRetranslateSongId = songId
+        }
+    }
+
+    fun consumeForceRetranslate(songId: String?): Boolean {
+        if (songId.isNullOrBlank()) return false
+        return if (forceRetranslateSongId == songId) {
+            forceRetranslateSongId = null
+            true
+        } else {
+            false
+        }
+    }
+
+    fun requestRetranslate(songId: String) {
+        if (songId.isNotBlank()) {
+            _retranslateTrigger.tryEmit(songId)
+        }
+    }
+
+    suspend fun clearTranslationCacheForLines(
+        lyrics: List<LyricsEntry>,
+        targetLanguage: String,
+        cacheDir: File?,
+    ) {
+        val fullText = lyrics
+            .mapNotNull { entry -> entry.text.takeIf { it.isNotBlank() } }
+            .joinToString("\n")
+        if (fullText.isBlank()) return
+        val cacheKey = getCacheKey(fullText, MODE_TRANSLATION, targetLanguage)
+        aiCache.remove(cacheDir, cacheKey)
+    }
+
+    suspend fun clearSavedTranslationOnly(
+        songId: String,
+        targetLanguage: String,
+        database: MusicDatabase?,
+    ) {
+        triggerClearTranslationOnly()
+        if (songId.isBlank() || database == null) return
+        runCatching {
+            val currentLyrics = database.lyrics(songId).first() ?: return
+            val cleared = clearModeFromEntity(currentLyrics, MODE_TRANSLATION, targetLanguage)
+            database.query {
+                upsert(cleared)
+            }
+        }.onFailure {
+            Timber.e(it, "Failed to clear saved AI translation from database")
+        }
+    }
+
     fun clearModeFromEntity(
         lyricsEntity: LyricsEntity,
         mode: String,
@@ -483,6 +545,7 @@ object LyricsTranslationHelper {
         useStreaming: Boolean = true,
         songId: String = "",
         database: MusicDatabase? = null,
+        bypassCache: Boolean = false,
     ) {
         val isTranscription = mode == MODE_TRANSCRIPTION
         if (isTranscription) {
@@ -517,9 +580,9 @@ object LyricsTranslationHelper {
 
                 val fullText = nonEmptyEntries.joinToString("\n") { it.second.text }
 
-                // Check memory and gzipped disk cache first
+                // Check memory and gzipped disk cache first unless explicitly bypassed
                 val cacheKey = getCacheKey(fullText, mode, targetLanguage)
-                val cachedLines = aiCache.get(context.cacheDir, cacheKey)
+                val cachedLines = if (bypassCache) null else aiCache.get(context.cacheDir, cacheKey)
                 if (cachedLines != null && cachedLines.size >= nonEmptyEntries.size) {
                     applyLinesToEntries(lyrics, cachedLines, mode)
                     if (isTranscription) _hasActiveTranscriptions.value = true

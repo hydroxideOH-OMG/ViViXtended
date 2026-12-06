@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -69,11 +71,14 @@ import com.music.vivi.db.entities.LyricsEntity
 import com.music.vivi.db.entities.SongEntity
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.ui.component.DefaultDialog
+import com.music.vivi.ui.component.ExpressiveMenuBadge
+import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
+import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
+import com.music.vivi.ui.component.ExpressiveQuickAction
+import com.music.vivi.ui.component.ExpressiveQuickActionRow
 import com.music.vivi.ui.component.ListDialog
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
-import com.music.vivi.ui.component.NewAction
-import com.music.vivi.ui.component.NewActionGrid
 import com.music.vivi.ui.component.TextFieldDialog
 import com.music.vivi.viewmodels.LyricsMenuViewModel
 import com.music.vivi.constants.OpenRouterApiKey
@@ -85,6 +90,7 @@ import com.music.vivi.constants.AiTranslationActiveSongIdKey
 import com.music.vivi.constants.AiTranslationPersistentKey
 import com.music.vivi.constants.EnableAiTranslationKey
 import com.music.vivi.constants.EnableAiTranscriptionKey
+import com.music.vivi.constants.TranslateLanguageKey
 import com.music.vivi.constants.TranslateLyricsKey
 import com.music.vivi.constants.LyricsRomanizeKey
 import com.music.vivi.constants.OpenRouterBaseUrlKey
@@ -95,6 +101,7 @@ import com.music.vivi.lyrics.LyricsTranslationHelper
 import androidx.datastore.preferences.core.edit
 import com.music.vivi.lyrics.LyricsUtils
 import com.music.vivi.utils.dataStore
+import com.music.vivi.utils.listItemShape
 import com.music.vivi.utils.rememberPreference
 import kotlinx.coroutines.launch
 
@@ -125,6 +132,7 @@ fun LyricsMenu(
     val aiTranslationActiveSongId by rememberPreference(AiTranslationActiveSongIdKey, "")
     val aiTranscriptionActiveSongId by rememberPreference(AiTranscriptionActiveSongIdKey, "")
     val translateLyricsEnabled by rememberPreference(TranslateLyricsKey, defaultValue = false)
+    val translateLanguage by rememberPreference(TranslateLanguageKey, "en")
 
     val currentSongId = mediaMetadataProvider().id
     val enableAiTranslation = LyricsTranslationHelper.isModeActiveForSong(
@@ -315,10 +323,15 @@ fun LyricsMenu(
                 .heightIn(min = 160.dp, max = 480.dp),
         ) {
             itemsIndexed(results) { index, result ->
-                Row(
-                    modifier =
-                    Modifier
+                val resultShape = listItemShape(index, results.size, radius = 18.dp)
+                val resultSynced = LyricsUtils.isSyncedLyrics(result.lyrics)
+                Surface(
+                    shape = resultShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clip(resultShape)
                         .clickable {
                             onDismiss()
                             viewModel.cancelSearch()
@@ -332,58 +345,57 @@ fun LyricsMenu(
                                 )
                             }
                         }
-                        .padding(12.dp)
-                        .animateContentSize(),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .animateContentSize(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = result.lyrics,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = if (index == expandedItemIndex) Int.MAX_VALUE else 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.padding(top = 4.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
                         ) {
+                            Text(
+                                text = result.lyrics,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = if (index == expandedItemIndex) Int.MAX_VALUE else 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
+                                ExpressiveMenuBadge(
                                     text = result.providerName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    maxLines = 1,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
-                                if (LyricsUtils.isSyncedLyrics(result.lyrics)) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.sync),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier
-                                            .padding(start = 4.dp)
-                                            .size(14.dp),
+                                if (resultSynced) {
+                                    ExpressiveMenuBadge(
+                                        text = stringResource(R.string.lyrics_synced_badge),
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        leadingIcon = R.drawable.sync,
                                     )
                                 }
                             }
                         }
-                    }
 
-                    IconButton(
-                        onClick = {
-                            expandedItemIndex = if (expandedItemIndex == index) -1 else index
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(if (index == expandedItemIndex) R.drawable.expand_less else R.drawable.expand_more),
-                            contentDescription = null,
-                        )
+                        IconButton(
+                            onClick = {
+                                expandedItemIndex = if (expandedItemIndex == index) -1 else index
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (index == expandedItemIndex) R.drawable.expand_less else R.drawable.expand_more
+                                ),
+                                contentDescription = null,
+                            )
+                        }
                     }
                 }
             }
@@ -490,81 +502,185 @@ fun LyricsMenu(
         )
     }
 
-    val configuration = LocalConfiguration.current
-    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    val currentMetadata = mediaMetadataProvider()
+    val currentLyricsEntity = lyricsProvider()
+    val isLyricsSynced = remember(currentLyricsEntity?.lyrics) {
+        val rawLyrics = currentLyricsEntity?.lyrics
+        !rawLyrics.isNullOrBlank() && LyricsUtils.isSyncedLyrics(rawLyrics)
+    }
+
+    val onNewAiTranslationClick: () -> Unit = {
+        if (!isAiConfigured) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.ai_translation_configure_prompt),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            coroutineScope.launch {
+                val songId = currentMetadata.id
+                LyricsTranslationHelper.clearSavedTranslationOnly(
+                    songId = songId,
+                    targetLanguage = translateLanguage,
+                    database = database,
+                )
+                LyricsTranslationHelper.markForceRetranslate(songId)
+                context.dataStore.edit { preferences ->
+                    preferences[TranslateLyricsKey] = true
+                    LyricsTranslationHelper.applyModeToggle(
+                        preferences = preferences,
+                        mode = LyricsTranslationHelper.MODE_TRANSLATION,
+                        enable = true,
+                        songId = songId,
+                    )
+                }
+                LyricsTranslationHelper.requestRetranslate(songId)
+            }
+            onDismiss()
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(
             start = 0.dp,
-            top = 0.dp,
+            top = 4.dp,
             end = 0.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            bottom = 12.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
-            NewActionGrid(
-                actions = listOf(
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.edit),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.edit),
-                        onClick = {
-                            showEditDialog = true
+            ExpressiveMenuHeaderCard(
+                artworkUrl = currentMetadata.thumbnailUrl,
+                title = currentMetadata.title,
+                subtitle = currentMetadata.artists.joinToString { it.name }.ifBlank { null },
+                badge = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        currentLyricsEntity?.provider?.takeIf { it.isNotBlank() }?.let { providerName ->
+                            ExpressiveMenuBadge(text = providerName)
                         }
-                    ),
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.cached),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (!currentLyricsEntity?.lyrics.isNullOrBlank()) {
+                            ExpressiveMenuBadge(
+                                text = stringResource(
+                                    if (isLyricsSynced) R.string.lyrics_synced_badge else R.string.lyrics_plain_badge
+                                ),
+                                containerColor = if (isLyricsSynced) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                contentColor = if (isLyricsSynced) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                leadingIcon = if (isLyricsSynced) R.drawable.sync else null,
                             )
-                        },
-                        text = stringResource(R.string.refetch),
+                        }
+                    }
+                }
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveQuickActionRow(
+                actions = listOf(
+                    ExpressiveQuickAction(
+                        icon = R.drawable.edit,
+                        label = stringResource(R.string.edit),
+                        onClick = { showEditDialog = true }
+                    ),
+                    ExpressiveQuickAction(
+                        icon = R.drawable.cached,
+                        label = stringResource(R.string.refetch),
                         onClick = {
                             onDismiss()
                             viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider())
                         }
                     ),
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.search),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.search),
-                        onClick = {
-                            showSearchDialog = true
-                        }
+                    ExpressiveQuickAction(
+                        icon = R.drawable.search,
+                        label = stringResource(R.string.search),
+                        onClick = { showSearchDialog = true }
                     )
-                ),
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
+                )
             )
+        }
+
+        item {
+            ExpressiveMenuSectionLabel(stringResource(R.string.lyrics_menu_ai_section))
         }
 
         item {
             Material3MenuGroup(
                 expressive = true,
                 items = buildList {
+                    add(
+                        Material3MenuItemData(
+                            title = { Text(stringResource(R.string.new_ai_translation)) },
+                            description = {
+                                Text(
+                                    stringResource(
+                                        if (isAiConfigured) {
+                                            R.string.new_ai_translation_desc
+                                        } else {
+                                            R.string.ai_translation_configure_prompt
+                                        }
+                                    )
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.sparks),
+                                    contentDescription = null,
+                                )
+                            },
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ExpressiveMenuBadge(
+                                        text = translateLanguage.uppercase(),
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            onClick = onNewAiTranslationClick,
+                        )
+                    )
+
                     if (isAiConfigured && translateLyricsEnabled) {
                         add(
                             Material3MenuItemData(
                                 title = { Text(stringResource(R.string.enable_ai_translation)) },
+                                description = { Text(stringResource(R.string.ai_translation_start_desc)) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(R.drawable.translate),
                                         contentDescription = null,
                                     )
+                                },
+                                iconContainerColor = if (enableAiTranslation) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    null
+                                },
+                                iconContentColor = if (enableAiTranslation) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    null
                                 },
                                 onClick = { toggleAiTranslation(!enableAiTranslation) },
                                 trailingContent = {
@@ -595,6 +711,16 @@ fun LyricsMenu(
                                             contentDescription = null,
                                         )
                                     },
+                                    iconContainerColor = if (enableAiTranscription) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        null
+                                    },
+                                    iconContentColor = if (enableAiTranscription) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        null
+                                    },
                                     onClick = { toggleAiTranscription(!enableAiTranscription) },
                                     trailingContent = {
                                         Switch(
@@ -615,30 +741,7 @@ fun LyricsMenu(
                             )
                         }
                     }
-                    
-                    add(
-                        Material3MenuItemData(
-                            title = { Text(stringResource(R.string.lyrics_offset)) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.fast_forward),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                onDismiss()
-                                onShowOffsetDialog()
-                            },
-                            trailingContent = {
-                                Text(
-                                    text = "${if (lyricsOffset >= 0) "+" else ""}${lyricsOffset}ms",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        )
-                    )
-                    
+
                     add(
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.romanize_current_track)) },
@@ -647,6 +750,16 @@ fun LyricsMenu(
                                     painter = painterResource(R.drawable.language_korean_latin),
                                     contentDescription = null,
                                 )
+                            },
+                            iconContainerColor = if (romanizeLyrics) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                null
+                            },
+                            iconContentColor = if (romanizeLyrics) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                null
                             },
                             onClick = {
                                 onRomanizeLyricsChange(!romanizeLyrics)
@@ -669,6 +782,66 @@ fun LyricsMenu(
                         )
                     )
                 }
+            )
+        }
+
+        item {
+            ExpressiveMenuSectionLabel(stringResource(R.string.lyrics_menu_timing_section))
+        }
+
+        item {
+            Material3MenuGroup(
+                expressive = true,
+                items = listOf(
+                    Material3MenuItemData(
+                        title = { Text(stringResource(R.string.lyrics_offset)) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.fast_forward),
+                                contentDescription = null,
+                            )
+                        },
+                        iconContainerColor = if (lyricsOffset != 0) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            null
+                        },
+                        iconContentColor = if (lyricsOffset != 0) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            onDismiss()
+                            onShowOffsetDialog()
+                        },
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ExpressiveMenuBadge(
+                                    text = "${if (lyricsOffset > 0) "+" else ""}${lyricsOffset}ms",
+                                    containerColor = if (lyricsOffset != 0) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                    contentColor = if (lyricsOffset != 0) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                                Icon(
+                                    painter = painterResource(R.drawable.navigate_next),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    )
+                )
             )
         }
     }

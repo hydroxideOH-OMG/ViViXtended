@@ -370,6 +370,7 @@ fun Lyrics(
     val translateLyricsEnabled by rememberPreference(TranslateLyricsKey, defaultValue = false)
 
     val scope = rememberCoroutineScope()
+    var retranslateNonce by remember { mutableIntStateOf(0) }
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val lyricsEntity by playerConnection.currentLyrics.collectAsState(initial = null)
@@ -536,6 +537,14 @@ fun Lyrics(
         }
     }
 
+    LaunchedEffect(activeSongId) {
+        LyricsTranslationHelper.retranslateTrigger.collect { targetSongId ->
+            if (!activeSongId.isNullOrBlank() && targetSongId == activeSongId) {
+                retranslateNonce++
+            }
+        }
+    }
+
     suspend fun syncAiMode(mode: String, isActive: Boolean) {
         if (lines.isEmpty() || !isActive) {
             LyricsTranslationHelper.cancelMode(mode)
@@ -549,13 +558,27 @@ fun Lyrics(
             return
         }
 
-        val loaded = LyricsTranslationHelper.loadModeFromCacheOrDatabase(
-            lyrics = lines,
-            lyricsEntity = lyricsEntity,
-            targetLanguage = translateLanguage,
-            mode = mode,
-            cacheDir = context.cacheDir,
-        )
+        val forceFresh = mode == LyricsTranslationHelper.MODE_TRANSLATION &&
+            LyricsTranslationHelper.consumeForceRetranslate(activeSongId)
+        if (forceFresh) {
+            LyricsTranslationHelper.clearTranslationCacheForLines(
+                lyrics = lines,
+                targetLanguage = translateLanguage,
+                cacheDir = context.cacheDir,
+            )
+        }
+
+        val loaded = if (forceFresh) {
+            false
+        } else {
+            LyricsTranslationHelper.loadModeFromCacheOrDatabase(
+                lyrics = lines,
+                lyricsEntity = lyricsEntity,
+                targetLanguage = translateLanguage,
+                mode = mode,
+                cacheDir = context.cacheDir,
+            )
+        }
         if (!loaded && showLyrics && isAiConfigured) {
             LyricsTranslationHelper.translateLyrics(
                 lyrics = lines,
@@ -572,6 +595,7 @@ fun Lyrics(
                 useStreaming = true,
                 songId = activeSongId ?: "",
                 database = database,
+                bypassCache = forceFresh,
             )
         }
     }
@@ -584,6 +608,7 @@ fun Lyrics(
         lyricsEntity?.lyrics,
         showLyrics,
         isTranslationActive,
+        retranslateNonce,
         translateLanguage,
         aiProvider,
         openRouterApiKey,

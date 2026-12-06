@@ -75,6 +75,11 @@ internal class LyricsAiDiskCache(
         }
 
         @Synchronized
+        fun remove(key: String) {
+            entries.remove(key)
+        }
+
+        @Synchronized
         fun clear() = entries.clear()
     }
 
@@ -101,6 +106,18 @@ internal class LyricsAiDiskCache(
         memoryCache.put(key, lines)
         val root = cacheDir ?: return
         writeDiskCache(root, key, lines)
+    }
+
+    suspend fun remove(cacheDir: File?, key: String) = withContext(Dispatchers.IO) {
+        memoryCache.remove(key)
+        diskMutex.withLock {
+            val root = cacheDir ?: return@withLock
+            val directory = File(root, CACHE_DIRECTORY)
+            val file = File(directory, "$key.gz")
+            if (file.exists()) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     suspend fun getCacheSizeBytes(cacheDir: File?): Long = withContext(Dispatchers.IO) {
