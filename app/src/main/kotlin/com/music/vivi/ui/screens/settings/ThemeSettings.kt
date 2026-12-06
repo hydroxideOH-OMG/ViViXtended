@@ -196,7 +196,9 @@ fun ThemeSettings(
                 pureBlack = pureBlack,
                 onPureBlackChange = onPureBlackChange,
                 selectedThemeColor = selectedThemeColor,
-                onSelectedThemeColorChange = handleColorSelection
+                onSelectedThemeColorChange = handleColorSelection,
+                paletteStyle = paletteStyle,
+                onPaletteStyleChange = onPaletteStyleChange
             )
         } else {
             PortraitThemeLayout(
@@ -206,7 +208,9 @@ fun ThemeSettings(
                 pureBlack = pureBlack,
                 onPureBlackChange = onPureBlackChange,
                 selectedThemeColor = selectedThemeColor,
-                onSelectedThemeColorChange = handleColorSelection
+                onSelectedThemeColorChange = handleColorSelection,
+                paletteStyle = paletteStyle,
+                onPaletteStyleChange = onPaletteStyleChange
             )
         }
     }
@@ -220,7 +224,9 @@ fun PortraitThemeLayout(
     pureBlack: Boolean,
     onPureBlackChange: (Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit
+    onSelectedThemeColorChange: (Color) -> Unit,
+    paletteStyle: AppPaletteStyle,
+    onPaletteStyleChange: (AppPaletteStyle) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -267,7 +273,9 @@ fun LandscapeThemeLayout(
     pureBlack: Boolean,
     onPureBlackChange: (Boolean) -> Unit,
     selectedThemeColor: Color,
-    onSelectedThemeColorChange: (Color) -> Unit
+    onSelectedThemeColorChange: (Color) -> Unit,
+    paletteStyle: AppPaletteStyle,
+    onPaletteStyleChange: (AppPaletteStyle) -> Unit
 ) {
     Row(
         modifier = Modifier
