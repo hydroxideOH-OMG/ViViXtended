@@ -553,34 +553,6 @@ fun LyricsMenu(
                 artworkUrl = currentMetadata.thumbnailUrl,
                 title = currentMetadata.title,
                 subtitle = currentMetadata.artists.joinToString { it.name }.ifBlank { null },
-                badge = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        currentLyricsEntity?.provider?.takeIf { it.isNotBlank() }?.let { providerName ->
-                            ExpressiveMenuBadge(text = providerName)
-                        }
-                        if (!currentLyricsEntity?.lyrics.isNullOrBlank()) {
-                            ExpressiveMenuBadge(
-                                text = stringResource(
-                                    if (isLyricsSynced) R.string.lyrics_synced_badge else R.string.lyrics_plain_badge
-                                ),
-                                containerColor = if (isLyricsSynced) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                                contentColor = if (isLyricsSynced) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                leadingIcon = if (isLyricsSynced) R.drawable.sync else null,
-                            )
-                        }
-                    }
-                }
             )
         }
 
@@ -644,10 +616,10 @@ fun LyricsMenu(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    ExpressiveMenuBadge(
+                                    Text(
                                         text = translateLanguage.uppercase(),
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                                     )
                                     Icon(
                                         painter = painterResource(R.drawable.navigate_next),
@@ -783,15 +755,11 @@ fun LyricsMenu(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                ExpressiveMenuBadge(
+                                Text(
                                     text = "${if (lyricsOffset > 0) "+" else ""}${lyricsOffset}ms",
-                                    containerColor = if (lyricsOffset != 0) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
-                                    contentColor = if (lyricsOffset != 0) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (lyricsOffset != 0) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
