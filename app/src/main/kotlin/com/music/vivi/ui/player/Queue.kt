@@ -1345,17 +1345,13 @@ fun Queue(
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            ),
                             shadowElevation = 6.dp,
-                            modifier = Modifier.height(56.dp)
+                            modifier = Modifier.height(64.dp)
                         ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp)
                             ) {
                                 QueueToolbarButton(
                                     icon = R.drawable.shuffle,
@@ -1408,7 +1404,7 @@ fun Queue(
 
                         FloatingActionButton(
                             onClick = { state.collapseSoft() },
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(16.dp),
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
@@ -1417,14 +1413,14 @@ fun Queue(
                             Icon(
                                 painter = painterResource(R.drawable.keyboard_arrow_down),
                                 contentDescription = stringResource(R.string.collapse_queue),
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
                 }
 
                 val snackbarBottomPadding by animateDpAsState(
-                    targetValue = (if (showBottomToolbar) 84.dp else 16.dp) +
+                    targetValue = (if (showBottomToolbar) 92.dp else 16.dp) +
                         WindowInsets.systemBars
                             .asPaddingValues()
                             .calculateBottomPadding(),
@@ -1473,7 +1469,7 @@ private fun QueueToolbarButton(
 
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             Color.Transparent
         },
@@ -1483,7 +1479,7 @@ private fun QueueToolbarButton(
 
     val contentColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
@@ -1498,7 +1494,7 @@ private fun QueueToolbarButton(
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
@@ -1507,6 +1503,7 @@ private fun QueueToolbarButton(
                 .background(containerColor)
                 .clickable(
                     enabled = enabled,
+                    role = Role.Button,
                     interactionSource = interactionSource,
                     indication = androidx.compose.material3.ripple(),
                     onClick = onClick
@@ -1518,7 +1515,7 @@ private fun QueueToolbarButton(
                 painter = painterResource(id = icon),
                 contentDescription = contentDescription,
                 tint = contentColor,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
     }
