@@ -353,6 +353,12 @@ fun ThemeControls(
             valueText = { paletteStyleLabel(it) }
         )
     }
+    val isSystemDark = isSystemInDarkTheme()
+    val isDarkTheme = when (darkMode) {
+        DarkMode.AUTO -> isSystemDark
+        DarkMode.ON -> true
+        DarkMode.OFF -> false
+    }
 
     Column(
         modifier = Modifier
@@ -456,14 +462,17 @@ fun ThemeControls(
                         icon = painterResource(R.drawable.contrast),
                         title = { Text(stringResource(R.string.cd_pure_black_mode)) },
                         searchKey = R.string.cd_pure_black_mode,
+                        enabled = isDarkTheme,
                         trailingContent = {
+                            val isPureBlackActive = isDarkTheme && pureBlack
                             Switch(
-                                checked = pureBlack,
+                                checked = isPureBlackActive,
                                 onCheckedChange = onPureBlackChange,
+                                enabled = isDarkTheme,
                                 thumbContent = {
                                     Icon(
                                         painter = painterResource(
-                                            id = if (pureBlack) R.drawable.check else R.drawable.close
+                                            id = if (isPureBlackActive) R.drawable.check else R.drawable.close
                                         ),
                                         contentDescription = null,
                                         modifier = Modifier.size(SwitchDefaults.IconSize)
@@ -471,7 +480,7 @@ fun ThemeControls(
                                 }
                             )
                         },
-                        onClick = { onPureBlackChange(!pureBlack) }
+                        onClick = { if (isDarkTheme) onPureBlackChange(!pureBlack) }
                     )
                 )
 
