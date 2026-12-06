@@ -846,7 +846,7 @@ fun ThemePreviewCard(
     ) {
         Card(
             modifier = modifier,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
@@ -870,7 +870,7 @@ fun ThemePreviewCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(14.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     )
                     Spacer(modifier = Modifier.width(12.dp))

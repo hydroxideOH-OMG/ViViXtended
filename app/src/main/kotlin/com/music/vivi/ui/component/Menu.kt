@@ -5,8 +5,8 @@
 
 package com.music.vivi.ui.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,10 +31,9 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,25 +47,25 @@ fun Material3MenuGroup(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (expressive) 3.dp else 4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (expressive) 2.dp else 4.dp)
     ) {
         items.forEachIndexed { index, item ->
             val shape = if (expressive) {
                 when {
-                    items.size == 1 -> RoundedCornerShape(20.dp)
+                    items.size == 1 -> RoundedCornerShape(16.dp)
                     index == 0 -> RoundedCornerShape(
-                        topStart = 20.dp,
-                        topEnd = 20.dp,
-                        bottomStart = 6.dp,
-                        bottomEnd = 6.dp
+                        topStart = 16.dp,
+                        topEnd = 16.dp,
+                        bottomStart = 4.dp,
+                        bottomEnd = 4.dp
                     )
                     index == items.size - 1 -> RoundedCornerShape(
-                        topStart = 6.dp,
-                        topEnd = 6.dp,
-                        bottomStart = 20.dp,
-                        bottomEnd = 20.dp
+                        topStart = 4.dp,
+                        topEnd = 4.dp,
+                        bottomStart = 16.dp,
+                        bottomEnd = 16.dp
                     )
-                    else -> RoundedCornerShape(6.dp)
+                    else -> RoundedCornerShape(4.dp)
                 }
             } else {
                 when {
@@ -77,18 +76,43 @@ fun Material3MenuGroup(
                 }
             }
 
+            val resolvedColors = if (item.cardColors != null) {
+                item.cardColors
+            } else if (expressive) {
+                val targetContainer = when {
+                    item.isHighlighted -> MaterialTheme.colorScheme.primaryContainer
+                    item.isSelected -> MaterialTheme.colorScheme.secondaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainer
+                }
+                val targetContent = when {
+                    item.isHighlighted -> MaterialTheme.colorScheme.onPrimaryContainer
+                    item.isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                val containerColor by animateColorAsState(
+                    targetValue = targetContainer,
+                    label = "menuRowContainer"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = targetContent,
+                    label = "menuRowContent"
+                )
+                CardDefaults.cardColors(
+                    containerColor = containerColor,
+                    contentColor = contentColor
+                )
+            } else {
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                )
+            }
+
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateContentSize(),
                 shape = shape,
-                colors = item.cardColors ?: CardDefaults.cardColors(
-                    containerColor = if (expressive) {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    }
-                ),
+                colors = resolvedColors,
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 if (expressive) {
@@ -146,12 +170,13 @@ private fun Material3MenuItemRow(
 }
 
 /**
- * Expressive menu item row with tonal squircle icon badges and M3E hierarchy.
+ * Expressive segmented list item with unboxed M3 leading icon and row-level active emphasis.
  */
 @Composable
 private fun ExpressiveMenuItemRow(
     item: Material3MenuItemData
 ) {
+    val isEmphasized = item.isSelected || item.isHighlighted || item.cardColors != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -159,34 +184,25 @@ private fun ExpressiveMenuItemRow(
                 enabled = item.onClick != null,
                 onClick = { item.onClick?.invoke() }
             )
-            .heightIn(min = 60.dp)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         item.icon?.let { icon ->
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        item.iconContainerColor ?: MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                contentAlignment = Alignment.Center
+            CompositionLocalProvider(
+                LocalContentColor provides (
+                    if (isEmphasized) LocalContentColor.current
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
             ) {
-                CompositionLocalProvider(
-                    LocalContentColor provides (
-                        item.iconContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer
-                        )
+                Box(
+                    modifier = Modifier.size(24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier.size(20.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        icon()
-                    }
+                    icon()
                 }
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(16.dp))
         }
 
         Column(
@@ -194,8 +210,7 @@ private fun ExpressiveMenuItemRow(
         ) {
             ProvideTextStyle(
                 MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = if (isEmphasized) FontWeight.SemiBold else FontWeight.Medium
                 )
             ) {
                 item.title()
@@ -205,7 +220,11 @@ private fun ExpressiveMenuItemRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 ProvideTextStyle(
                     MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isEmphasized) {
+                            LocalContentColor.current.copy(alpha = 0.80f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 ) {
                     desc()
@@ -227,8 +246,8 @@ data class Material3MenuItemData(
     val onClick: (() -> Unit)? = null,
     val cardColors: CardColors? = null,
     val trailingContent: (@Composable () -> Unit)? = null,
-    val iconContainerColor: Color? = null,
-    val iconContentColor: Color? = null,
+    val isSelected: Boolean = false,
+    val isHighlighted: Boolean = false,
 )
 
 
