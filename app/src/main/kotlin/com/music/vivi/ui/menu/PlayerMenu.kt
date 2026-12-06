@@ -236,13 +236,13 @@ fun PlayerMenu(
         item {
             val headerShape = if (isQueueTrigger != true) {
                 RoundedCornerShape(
-                    topStart = 20.dp,
-                    topEnd = 20.dp,
-                    bottomStart = 6.dp,
-                    bottomEnd = 6.dp
+                    topStart = 16.dp,
+                    topEnd = 16.dp,
+                    bottomStart = 4.dp,
+                    bottomEnd = 4.dp
                 )
             } else {
-                RoundedCornerShape(20.dp)
+                RoundedCornerShape(16.dp)
             }
 
             ExpressiveMenuHeaderCard(
@@ -286,13 +286,13 @@ fun PlayerMenu(
 
         if (isQueueTrigger != true) {
             item {
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Surface(
                     shape = RoundedCornerShape(
-                        topStart = 6.dp,
-                        topEnd = 6.dp,
-                        bottomStart = 20.dp,
-                        bottomEnd = 20.dp
+                        topStart = 4.dp,
+                        topEnd = 4.dp,
+                        bottomStart = 16.dp,
+                        bottomEnd = 16.dp
                     ),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
@@ -410,16 +410,7 @@ fun PlayerMenu(
                                     contentDescription = null,
                                 )
                             },
-                            iconContainerColor = if (isInLibrary) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                null
-                            },
-                            iconContentColor = if (isInLibrary) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                null
-                            },
+                            isSelected = isInLibrary,
                             onClick = {
                                 playerConnection.toggleLibrary()
                                 onDismiss()
@@ -438,8 +429,7 @@ fun PlayerMenu(
                                             contentDescription = null,
                                         )
                                     },
-                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    isSelected = true,
                                     onClick = {
                                         DownloadService.sendRemoveDownload(
                                             context,
@@ -460,8 +450,7 @@ fun PlayerMenu(
                                             strokeWidth = 2.dp
                                         )
                                     },
-                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    isSelected = true,
                                     onClick = {
                                         DownloadService.sendRemoveDownload(
                                             context,
@@ -602,8 +591,6 @@ fun PlayerMenu(
                                     contentDescription = null,
                                 )
                             },
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             onClick = {
                                 playerConnection.service.retryCurrentStream()
                                 onDismiss()

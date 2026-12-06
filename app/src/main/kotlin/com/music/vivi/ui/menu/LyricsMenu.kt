@@ -638,8 +638,7 @@ fun LyricsMenu(
                                     contentDescription = null,
                                 )
                             },
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            isHighlighted = true,
                             trailingContent = {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -647,13 +646,13 @@ fun LyricsMenu(
                                 ) {
                                     ExpressiveMenuBadge(
                                         text = translateLanguage.uppercase(),
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
                                     )
                                     Icon(
                                         painter = painterResource(R.drawable.navigate_next),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                             },
@@ -672,16 +671,7 @@ fun LyricsMenu(
                                         contentDescription = null,
                                     )
                                 },
-                                iconContainerColor = if (enableAiTranslation) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    null
-                                },
-                                iconContentColor = if (enableAiTranslation) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    null
-                                },
+                                isSelected = enableAiTranslation,
                                 onClick = { toggleAiTranslation(!enableAiTranslation) },
                                 trailingContent = {
                                     Switch(
@@ -711,16 +701,7 @@ fun LyricsMenu(
                                             contentDescription = null,
                                         )
                                     },
-                                    iconContainerColor = if (enableAiTranscription) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        null
-                                    },
-                                    iconContentColor = if (enableAiTranscription) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        null
-                                    },
+                                    isSelected = enableAiTranscription,
                                     onClick = { toggleAiTranscription(!enableAiTranscription) },
                                     trailingContent = {
                                         Switch(
@@ -751,16 +732,7 @@ fun LyricsMenu(
                                     contentDescription = null,
                                 )
                             },
-                            iconContainerColor = if (romanizeLyrics) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                null
-                            },
-                            iconContentColor = if (romanizeLyrics) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                null
-                            },
+                            isSelected = romanizeLyrics,
                             onClick = {
                                 onRomanizeLyricsChange(!romanizeLyrics)
                             },
@@ -801,16 +773,7 @@ fun LyricsMenu(
                                 contentDescription = null,
                             )
                         },
-                        iconContainerColor = if (lyricsOffset != 0) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            null
-                        },
-                        iconContentColor = if (lyricsOffset != 0) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            null
-                        },
+                        isSelected = lyricsOffset != 0,
                         onClick = {
                             onDismiss()
                             onShowOffsetDialog()

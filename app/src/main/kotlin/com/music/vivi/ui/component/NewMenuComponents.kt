@@ -346,7 +346,7 @@ data class ExpressiveQuickAction(
 )
 
 /**
- * Connected M3E quick-action strip with invariant segment corner radii and gentle press shrink.
+ * Connected M3E quick-action strip using pill outer caps and 8.dp inner seams with 2.dp gaps.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -360,31 +360,31 @@ fun ExpressiveQuickActionRow(
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         actions.forEachIndexed { index, action ->
             val shape = when {
-                actions.size == 1 -> RoundedCornerShape(20.dp)
+                actions.size == 1 -> CircleShape
                 index == 0 -> RoundedCornerShape(
-                    topStart = 20.dp,
-                    bottomStart = 20.dp,
-                    topEnd = 6.dp,
-                    bottomEnd = 6.dp
+                    topStart = 28.dp,
+                    bottomStart = 28.dp,
+                    topEnd = 8.dp,
+                    bottomEnd = 8.dp
                 )
                 index == actions.lastIndex -> RoundedCornerShape(
-                    topStart = 6.dp,
-                    bottomStart = 6.dp,
-                    topEnd = 20.dp,
-                    bottomEnd = 20.dp
+                    topStart = 8.dp,
+                    bottomStart = 8.dp,
+                    topEnd = 28.dp,
+                    bottomEnd = 28.dp
                 )
-                else -> RoundedCornerShape(6.dp)
+                else -> RoundedCornerShape(8.dp)
             }
 
             val interactionSource = remember { MutableInteractionSource() }
             val isPressed by interactionSource.collectIsPressedAsState()
             val pressScale by animateFloatAsState(
-                targetValue = if (!reducedMotion && action.enabled && isPressed) 0.94f else 1f,
+                targetValue = if (!reducedMotion && action.enabled && isPressed) 0.96f else 1f,
                 animationSpec = motionScheme.fastSpatialSpec(),
                 label = "quickActionPressScale"
             )
@@ -406,12 +406,11 @@ fun ExpressiveQuickActionRow(
                 contentColor = contentColor,
                 modifier = Modifier
                     .weight(1f)
-                    .height(74.dp)
+                    .height(52.dp)
                     .graphicsLayer {
                         scaleX = pressScale
                         scaleY = pressScale
                     }
-                    .clip(shape)
                     .clickable(
                         enabled = action.enabled,
                         interactionSource = interactionSource,
@@ -421,27 +420,27 @@ fun ExpressiveQuickActionRow(
                     .alpha(if (action.enabled) 1f else 0.42f)
                     .semantics { role = Role.Button }
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         painter = painterResource(id = action.icon),
                         contentDescription = null,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(18.dp),
                         tint = contentColor
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = action.label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                         color = contentColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        modifier = Modifier.basicMarquee(iterations = 1)
                     )
                 }
             }
@@ -452,13 +451,14 @@ fun ExpressiveQuickActionRow(
 /**
  * Shared song context header card used at the top of M3E bottom-sheet menus.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveMenuHeaderCard(
     artworkUrl: String?,
     title: String,
     subtitle: String?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     badge: (@Composable () -> Unit)? = null,
 ) {
     Surface(
@@ -469,7 +469,7 @@ fun ExpressiveMenuHeaderCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
@@ -478,14 +478,14 @@ fun ExpressiveMenuHeaderCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
