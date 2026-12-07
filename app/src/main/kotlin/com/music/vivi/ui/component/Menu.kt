@@ -7,6 +7,7 @@ package com.music.vivi.ui.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -89,7 +91,8 @@ fun Material3MenuGroup(
                     item.isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
                     else -> MaterialTheme.colorScheme.onSurface
                 }
-                val colorSpec = if (reducedMotion) snap() else motionScheme.fastEffectsSpec()
+                val colorSpec: FiniteAnimationSpec<Color> =
+                    if (reducedMotion) snap() else motionScheme.fastEffectsSpec()
                 val containerColor by animateColorAsState(
                     targetValue = targetContainer,
                     animationSpec = colorSpec,

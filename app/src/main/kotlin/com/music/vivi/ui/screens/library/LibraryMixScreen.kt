@@ -191,7 +191,8 @@ fun LibraryMixScreen(
 
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
-    val topSize by viewModel.topValue.collectAsState(initial = 50)
+    val topSizeValue by viewModel.topValue.collectAsState(initial = "50")
+    val topSize = topSizeValue.toIntOrNull() ?: 50
     val likedCount by viewModel.likedCount.collectAsState()
     val downloadedCount by viewModel.downloadedCount.collectAsState()
     val topCount by viewModel.topCount.collectAsState()
