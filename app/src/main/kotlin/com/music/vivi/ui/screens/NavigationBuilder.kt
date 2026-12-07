@@ -25,6 +25,7 @@ import androidx.navigation.compose.dialog
 import androidx.navigation.navArgument
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.PureBlackKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.ui.screens.artist.ArtistAlbumsScreen
 import com.music.vivi.ui.screens.artist.ArtistItemsScreen
 import com.music.vivi.ui.screens.artist.ArtistScreen
@@ -98,7 +99,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.Search.route) {
-        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
+        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = ViViXDefaults.PURE_BLACK)
         val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
         val isSystemInDarkTheme = isSystemInDarkTheme()
         val useDarkTheme = remember(darkTheme, isSystemInDarkTheme) {

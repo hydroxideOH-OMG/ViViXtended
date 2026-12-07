@@ -14,6 +14,7 @@ import com.music.innertube.pages.BrowseResult
 import com.music.vivi.constants.HideExplicitKey
 import com.music.vivi.constants.HideVideoSongsKey
 import com.music.vivi.constants.HideYoutubeShortsKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.utils.dataStore
 import com.music.vivi.utils.get
 import com.music.vivi.utils.reportException
@@ -39,7 +40,7 @@ constructor(
         viewModelScope.launch {
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, ViViXDefaults.HIDE_YOUTUBE_SHORTS)
             YouTube
                 .browse(browseId, params)
                 .onSuccess {

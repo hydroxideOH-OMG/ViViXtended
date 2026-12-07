@@ -39,7 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.vivi.R
-import com.music.vivi.ui.theme.OutfitFontFamily
+import com.music.vivi.constants.AppFont
+import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 
 @Composable
 fun WrappedTotalArtistsScreen(
@@ -90,14 +91,15 @@ fun WrappedTotalArtistsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
+                val wrappedFont = rememberDownloadedOrDefaultFont(AppFont.OUTFIT)
                 val baseStyle = MaterialTheme.typography.displayLarge.copy(
                     color = Color(0xFFFB923C),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = wrappedFont,
                     letterSpacing = (-3).sp
                 )
-                val textStyle = remember(uniqueArtistCount, maxWidth) {
+                val textStyle = remember(uniqueArtistCount, maxWidth, wrappedFont) {
                     val finalText = uniqueArtistCount.toString()
                     var style = baseStyle.copy(fontSize = 112.sp)
                     var textWidth = textMeasurer.measure(finalText, style).size.width

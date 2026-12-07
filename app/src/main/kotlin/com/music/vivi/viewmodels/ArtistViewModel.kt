@@ -20,6 +20,7 @@ import com.music.innertube.pages.ArtistPage
 import com.music.vivi.constants.HideExplicitKey
 import com.music.vivi.constants.HideVideoSongsKey
 import com.music.vivi.constants.HideYoutubeShortsKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.db.MusicDatabase
 import com.music.vivi.extensions.filterExplicit
 import com.music.vivi.extensions.filterExplicitAlbums
@@ -82,7 +83,7 @@ class ArtistViewModel @Inject constructor(
                     Triple(
                         it[HideExplicitKey] ?: false,
                         it[HideVideoSongsKey] ?: false,
-                        it[HideYoutubeShortsKey] ?: false
+                        it[HideYoutubeShortsKey] ?: ViViXDefaults.HIDE_YOUTUBE_SHORTS
                     )
                 }
                 .distinctUntilChanged()
@@ -96,7 +97,7 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch {
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, ViViXDefaults.HIDE_YOUTUBE_SHORTS)
             YouTube.artist(artistId)
                 .onSuccess { page ->
                     val filteredSections = page.sections

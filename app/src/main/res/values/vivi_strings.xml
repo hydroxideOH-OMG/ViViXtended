@@ -1117,12 +1117,19 @@
 
     <string name="app_font">App Font</string>
     <string name="font_selection">Font Selection</string>
-    <string name="font_poppins">Poppins (Default)</string>
+    <string name="font_google_sans_flex">Google Sans Flex (Default)</string>
+    <string name="font_google_sans_flex_desc">Google\'s variable expressive sans-serif typeface.</string>
+    <string name="font_poppins">Poppins</string>
     <string name="font_system">Device Font</string>
     <string name="font_google_sans">Google Sans</string>
     <string name="font_sans_flex">Sans Flex</string>
     <string name="font_outfit">Outfit</string>
     <string name="font_plus_jakarta_sans">Plus Jakarta Sans</string>
+    <string name="downloadable_fonts">Downloadable Fonts</string>
+    <string name="font_tap_to_download">Tap Download to fetch and use this font</string>
+    <string name="font_downloaded_ready">Downloaded • Tap to select</string>
+    <string name="font_downloading">Downloading…</string>
+    <string name="font_download_failed">Failed to download font. Check your connection.</string>
     <string name="typography_preview">Typography Preview</string>
     <string name="preview_text_quote">\"Where words fail, music speaks.\"</string>
     <string name="font_poppins_desc">Clean, geometric sans-serif typeface.</string>

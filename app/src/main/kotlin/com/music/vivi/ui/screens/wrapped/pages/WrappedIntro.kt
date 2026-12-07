@@ -49,7 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
-import com.music.vivi.ui.theme.OutfitFontFamily
+import com.music.vivi.constants.AppFont
+import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 import kotlinx.coroutines.delay
 
 @Composable
@@ -154,7 +155,7 @@ fun WrappedIntro(onNext: () -> Unit) {
                 AutoResizingText(
                     text = stringResource(id = R.string.wrapped_intro_title),
                     style = TextStyle(
-                        fontFamily = OutfitFontFamily,
+                        fontFamily = rememberDownloadedOrDefaultFont(AppFont.OUTFIT),
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         letterSpacing = (-1.5).sp,

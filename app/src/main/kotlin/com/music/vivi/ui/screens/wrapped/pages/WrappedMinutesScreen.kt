@@ -42,7 +42,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.vivi.ui.screens.wrapped.MessagePair
-import com.music.vivi.ui.theme.OutfitFontFamily
+import com.music.vivi.constants.AppFont
+import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 
 @Composable
 fun WrappedMinutesScreen(
@@ -93,14 +94,15 @@ fun WrappedMinutesScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
+                val wrappedFont = rememberDownloadedOrDefaultFont(AppFont.OUTFIT)
                 val baseStyle = MaterialTheme.typography.displayLarge.copy(
                     color = Color(0xFFFBBF24),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = wrappedFont,
                     letterSpacing = (-3).sp
                 )
-                val textStyle = remember(totalMinutes, maxWidth) {
+                val textStyle = remember(totalMinutes, maxWidth, wrappedFont) {
                     val finalText = totalMinutes.toString()
                     var style = baseStyle.copy(fontSize = 112.sp)
                     var textWidth = textMeasurer.measure(finalText, style).size.width

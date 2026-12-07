@@ -53,7 +53,8 @@ import androidx.core.content.FileProvider
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.WrappedState
 import com.music.vivi.ui.screens.wrapped.components.WrappedAtmCard
-import com.music.vivi.ui.theme.OutfitFontFamily
+import com.music.vivi.constants.AppFont
+import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,7 +94,7 @@ fun ConclusionPage(
                 Text(
                     text = stringResource(R.string.wrapped_thank_you),
                     style = TextStyle(
-                        fontFamily = OutfitFontFamily,
+                        fontFamily = rememberDownloadedOrDefaultFont(AppFont.OUTFIT),
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,

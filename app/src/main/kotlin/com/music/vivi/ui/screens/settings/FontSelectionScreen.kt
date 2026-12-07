@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,14 +58,14 @@ import com.music.vivi.constants.CustomFontMediumPathKey
 import com.music.vivi.constants.CustomFontPathKey
 import com.music.vivi.constants.CustomFontSemiBoldPathKey
 import com.music.vivi.constants.SelectedFontKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.ui.component.AnimatedRadioButton
 import com.music.vivi.ui.component.ExpressiveSettingGroup
 import com.music.vivi.ui.component.IconButton
 import com.music.vivi.ui.component.Material3SettingsItem
 import com.music.vivi.ui.theme.CustomFontWeightSlot
-import com.music.vivi.ui.theme.OutfitFontFamily
-import com.music.vivi.ui.theme.PlusJakartaSansFontFamily
-import com.music.vivi.ui.theme.PoppinsFontFamily
+import com.music.vivi.ui.theme.DownloadableFontManager
+import com.music.vivi.ui.theme.GoogleSansFlexFontFamily
 import com.music.vivi.ui.theme.inspectFontFile
 import com.music.vivi.ui.theme.loadCustomFontFamily
 import com.music.vivi.ui.theme.rememberSelectedBrandFont
@@ -84,7 +88,7 @@ fun FontSelectionScreen(
 ) {
     val (selectedFont, onSelectedFontChange) = rememberPreference(
         SelectedFontKey,
-        defaultValue = AppFont.POPPINS.value
+        defaultValue = ViViXDefaults.DEFAULT_FONT.value
     )
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -298,6 +302,9 @@ fun FontSelectionScreen(
             .size
     }
 
+    val downloadRevision by DownloadableFontManager.revision.collectAsState()
+    val downloadingFonts = remember { mutableStateMapOf<AppFont, Boolean>() }
+
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
@@ -316,7 +323,10 @@ fun FontSelectionScreen(
                 .fillMaxWidth()
                 .padding(vertical = 16.dp)
         ) {
-            Column(
+            val downloadRevision by DownloadableFontManager.revision.collectAsState()
+    val downloadingFonts = remember { mutableStateMapOf<AppFont, Boolean>() }
+
+    Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(24.dp)
@@ -387,24 +397,24 @@ fun FontSelectionScreen(
                     Material3SettingsItem(
                         leadingContent = {
                             AnimatedRadioButton(
-                                selected = selectedFont == AppFont.POPPINS.value,
+                                selected = selectedFont == AppFont.GOOGLE_SANS_FLEX.value,
                                 onClick = null
                             )
                         },
                         title = {
                             Text(
-                                text = stringResource(R.string.font_poppins),
-                                fontFamily = PoppinsFontFamily,
+                                text = stringResource(R.string.font_google_sans_flex),
+                                fontFamily = GoogleSansFlexFontFamily,
                                 fontWeight = FontWeight.SemiBold
                             )
                         },
                         description = {
                             Text(
-                                text = stringResource(R.string.font_poppins_desc),
-                                fontFamily = PoppinsFontFamily
+                                text = stringResource(R.string.font_google_sans_flex_desc),
+                                fontFamily = GoogleSansFlexFontFamily
                             )
                         },
-                        onClick = { onSelectedFontChange(AppFont.POPPINS.value) }
+                        onClick = { onSelectedFontChange(AppFont.GOOGLE_SANS_FLEX.value) }
                     )
                 )
 
@@ -429,54 +439,6 @@ fun FontSelectionScreen(
                             )
                         },
                         onClick = { onSelectedFontChange(AppFont.SYSTEM.value) }
-                    )
-                )
-
-                add(
-                    Material3SettingsItem(
-                        leadingContent = {
-                            AnimatedRadioButton(
-                                selected = selectedFont == AppFont.OUTFIT.value,
-                                onClick = null
-                            )
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.font_outfit),
-                                fontFamily = OutfitFontFamily
-                            )
-                        },
-                        description = {
-                            Text(
-                                text = stringResource(R.string.font_outfit_desc),
-                                fontFamily = OutfitFontFamily
-                            )
-                        },
-                        onClick = { onSelectedFontChange(AppFont.OUTFIT.value) }
-                    )
-                )
-                
-                add(
-                    Material3SettingsItem(
-                        leadingContent = {
-                            AnimatedRadioButton(
-                                selected = selectedFont == AppFont.PLUS_JAKARTA_SANS.value,
-                                onClick = null
-                            )
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.font_plus_jakarta_sans),
-                                fontFamily = PlusJakartaSansFontFamily
-                            )
-                        },
-                        description = {
-                            Text(
-                                text = stringResource(R.string.font_plus_jakarta_sans_desc),
-                                fontFamily = PlusJakartaSansFontFamily
-                            )
-                        },
-                        onClick = { onSelectedFontChange(AppFont.PLUS_JAKARTA_SANS.value) }
                     )
                 )
 
@@ -516,7 +478,7 @@ fun FontSelectionScreen(
                                         onCustomFontPathChange("")
                                         clearExtraStaticSlots()
                                         if (selectedFont == AppFont.CUSTOM.value) {
-                                            onSelectedFontChange(AppFont.POPPINS.value)
+                                            onSelectedFontChange(ViViXDefaults.DEFAULT_FONT.value)
                                         }
                                         coroutineScope.launch(Dispatchers.IO) {
                                             deleteFontFileIfExists(primaryToDelete)
@@ -534,7 +496,7 @@ fun FontSelectionScreen(
                         )
                     )
                 }
-                
+
                 add(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.add),
@@ -552,6 +514,114 @@ fun FontSelectionScreen(
                         },
                         onClick = { fontPickerLauncher.launch(arrayOf("*/*")) }
                     )
+                )
+            }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        val downloadableItems = listOf(
+            Triple(AppFont.POPPINS, R.string.font_poppins, R.string.font_poppins_desc),
+            Triple(AppFont.OUTFIT, R.string.font_outfit, R.string.font_outfit_desc),
+            Triple(AppFont.PLUS_JAKARTA_SANS, R.string.font_plus_jakarta_sans, R.string.font_plus_jakarta_sans_desc),
+        )
+        ExpressiveSettingGroup(
+            title = stringResource(R.string.downloadable_fonts),
+            items = downloadableItems.map { (font, titleRes, descRes) ->
+                val isDownloaded = remember(downloadRevision, font) {
+                    DownloadableFontManager.isFontDownloaded(context, font)
+                }
+                val isDownloading = downloadingFonts[font] == true
+                val previewFamily = remember(isDownloaded, downloadRevision, font) {
+                    if (isDownloaded) {
+                        DownloadableFontManager.loadDownloadedFontFamily(context, font)
+                    } else {
+                        FontFamily.Default
+                    }
+                }
+                Material3SettingsItem(
+                    leadingContent = {
+                        when {
+                            isDownloading -> CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.5.dp,
+                            )
+                            isDownloaded -> AnimatedRadioButton(
+                                selected = selectedFont == font.value,
+                                onClick = null
+                            )
+                            else -> Icon(
+                                painter = painterResource(R.drawable.download),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = stringResource(titleRes),
+                            fontFamily = previewFamily,
+                            fontWeight = if (isDownloaded) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    description = {
+                        val statusText = when {
+                            isDownloading -> stringResource(R.string.font_downloading)
+                            isDownloaded -> "${stringResource(descRes)} • ${stringResource(R.string.font_downloaded_ready)}"
+                            else -> "${stringResource(descRes)} • ${stringResource(R.string.font_tap_to_download)}"
+                        }
+                        Text(
+                            text = statusText,
+                            fontFamily = previewFamily,
+                        )
+                    },
+                    trailingContent = if (isDownloaded && !isDownloading) {
+                        {
+                            IconButton(
+                                onClick = {
+                                    if (selectedFont == font.value) {
+                                        onSelectedFontChange(ViViXDefaults.DEFAULT_FONT.value)
+                                    }
+                                    coroutineScope.launch {
+                                        DownloadableFontManager.deleteDownloadedFont(context, font)
+                                    }
+                                },
+                                onLongClick = {}
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.delete),
+                                    contentDescription = null
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        when {
+                            isDownloading -> Unit
+                            isDownloaded -> onSelectedFontChange(font.value)
+                            else -> {
+                                downloadingFonts[font] = true
+                                coroutineScope.launch {
+                                    try {
+                                        val result = DownloadableFontManager.downloadFont(context, font)
+                                        if (result.isSuccess) {
+                                            onSelectedFontChange(font.value)
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.font_download_failed),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    } finally {
+                                        downloadingFonts[font] = false
+                                    }
+                                }
+                            }
+                        }
+                    }
                 )
             }
         )

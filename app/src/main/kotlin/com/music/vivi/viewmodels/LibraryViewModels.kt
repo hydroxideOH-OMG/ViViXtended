@@ -32,6 +32,7 @@ import com.music.vivi.constants.ArtistSourceFilterKey
 import com.music.vivi.constants.HideExplicitKey
 import com.music.vivi.constants.HideVideoSongsKey
 import com.music.vivi.constants.HideYoutubeShortsKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.LibraryFilter
 import com.music.vivi.constants.PlaylistSortDescendingKey
 import com.music.vivi.constants.PlaylistSortType
@@ -201,7 +202,7 @@ constructor(
                 Triple(
                     it[PlaylistSortTypeKey].toEnum(PlaylistSortType.CREATE_DATE),
                     it[PlaylistSortDescendingKey] ?: true,
-                    it[HideYoutubeShortsKey] ?: false
+                    it[HideYoutubeShortsKey] ?: ViViXDefaults.HIDE_YOUTUBE_SHORTS
                 )
             }.distinctUntilChanged()
             .flatMapLatest { (sortType, descending, hideYoutubeShorts) ->

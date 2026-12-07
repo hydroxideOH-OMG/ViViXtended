@@ -32,6 +32,7 @@ import androidx.navigation.NavController
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.R
 import com.music.vivi.constants.LyricsRomanizeAllKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.LyricsRomanizeArabicKey
 import com.music.vivi.constants.LyricsRomanizeAsMainKey
 import com.music.vivi.constants.LyricsRomanizeBelarusianKey
@@ -64,7 +65,7 @@ fun RomanizationSettings(
 ) {
     val context = LocalContext.current
 
-    val (lyricsRomanizeAll, onLyricsRomanizeAllChange) = rememberPreference(LyricsRomanizeAllKey, defaultValue = false)
+    val (lyricsRomanizeAll, onLyricsRomanizeAllChange) = rememberPreference(LyricsRomanizeAllKey, defaultValue = ViViXDefaults.LYRICS_ROMANIZE_ALL)
     val (lyricsRomanizeAsMain, onLyricsRomanizeAsMainChange) = rememberPreference(LyricsRomanizeAsMainKey, defaultValue = false)
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)

@@ -243,6 +243,7 @@ import com.music.vivi.LocalDownloadUtil
 import com.music.vivi.LocalListenTogetherManager
 import com.music.vivi.R
 import com.music.vivi.constants.CropAlbumArtKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.HidePlayerThumbnailKey
 import com.music.vivi.constants.EnableLyricsThumbnailPlayPauseKey
@@ -401,16 +402,16 @@ fun BottomSheetPlayer(
     val (hidePlayerThumbnail, onHidePlayerThumbnailChange) = rememberPreference(HidePlayerThumbnailKey, false)
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
     val swipeThumbnailPref by rememberPreference(SwipeThumbnailKey, true)
-    val thumbnailCornerRadius by rememberPreference(ThumbnailCornerRadiusKey, defaultValue = 3f)
+    val thumbnailCornerRadius by rememberPreference(ThumbnailCornerRadiusKey, defaultValue = ViViXDefaults.THUMBNAIL_CORNER_RADIUS)
     val showPlayerThumbnailShadow by rememberPreference(ShowPlayerThumbnailShadowKey, defaultValue = false)
     val playerThumbnailShadowElevation by rememberPreference(PlayerThumbnailShadowElevationKey, defaultValue = 8f)
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
-        defaultValue = PlayerBackgroundStyle.LIVE_MESH
+        defaultValue = ViViXDefaults.PLAYER_BACKGROUND_STYLE
     )
     val playerButtonsStyle by rememberEnumPreference(
         key = PlayerButtonsStyleKey,
-        defaultValue = PlayerButtonsStyle.DEFAULT
+        defaultValue = ViViXDefaults.PLAYER_BUTTONS_STYLE
     )
 
     val isSystemInDarkTheme = isSystemInDarkTheme()
@@ -505,8 +506,8 @@ fun BottomSheetPlayer(
     val isMuted by playerConnection.isMuted.collectAsState()
     val playerVolume by playerConnection.service.playerVolume.collectAsState()
 
-    val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.SLIM)
-    val squigglySlider by rememberPreference(SquigglySliderKey, defaultValue = false)
+    val sliderStyle by rememberEnumPreference(SliderStyleKey, ViViXDefaults.SLIDER_STYLE)
+    val squigglySlider by rememberPreference(SquigglySliderKey, defaultValue = ViViXDefaults.SQUIGGLY_SLIDER)
     val rawSliderThickness by rememberPreference(PlayerSliderThicknessKey, DEFAULT_PLAYER_SLIDER_THICKNESS)
     val sliderThickness = sanitizePlayerSliderThickness(rawSliderThickness)
     

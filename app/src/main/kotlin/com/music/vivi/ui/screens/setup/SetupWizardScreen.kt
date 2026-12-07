@@ -135,18 +135,9 @@ import com.music.vivi.vivimusic.updater.saveUpdateAvailableState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-val GoogleSansFlex = FontFamily(
-    Font(
-        resId = R.font.plus_jakarta_sans,
-        weight = FontWeight.Normal,
-        style = FontStyle.Normal,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(400),
-            FontVariation.width(100f),
-            FontVariation.Setting("ROND", 100f)
-        )
-    )
-)
+import com.music.vivi.ui.theme.GoogleSansFlexFontFamily
+
+val GoogleSansFlex = GoogleSansFlexFontFamily
 
 private fun buildWavyRingPath(
     cx: Float,
