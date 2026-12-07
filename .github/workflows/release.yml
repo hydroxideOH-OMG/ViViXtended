@@ -166,22 +166,24 @@ jobs:
           version_code = os.environ.get('VERSION_CODE')
           version_name = os.environ.get('VERSION_NAME')
           changelog_file = f"Changelog/Stablemd/{version_code}.md"
-          
+
           features = []
           fixes = []
+          credits = []
           description = None
-          image_url = "https://raw.githubusercontent.com/hydroxideOH-OMG/ViViXtended/vivialpha/assets/bannerofficial.png"
+          image_url = "https://raw.githubusercontent.com/notarealpie/ViViXtended/vivialpha/assets/bannerofficial.png"
           for ext in ["png", "jpg"]:
               found = False
               for prefix in ["v", ""]:
                   potential_file = f"NEW-UI/update/{prefix}{version_name}.{ext}"
                   if os.path.exists(potential_file):
-                      image_url = f"https://raw.githubusercontent.com/hydroxideOH-OMG/ViViXtended/vivialpha/NEW-UI/update/{prefix}{version_name}.{ext}"
+                      image_url = f"https://raw.githubusercontent.com/notarealpie/ViViXtended/vivialpha/NEW-UI/update/{prefix}{version_name}.{ext}"
                       found = True
                       break
               if found:
                   break
-          
+
+          current_section = "auto"
           if os.path.exists(changelog_file):
               with open(changelog_file, 'r', encoding='utf-8') as f:
                   for line in f:
@@ -192,18 +194,43 @@ jobs:
                           description = line_str[len("description::"):].strip()
                       elif line_str.lower().startswith("image::"):
                           image_url = line_str[len("image::"):].strip()
+                      elif line_str.startswith("#"):
+                          heading = line_str.lstrip("#").strip()
+                          h_lower = heading.lower()
+                          if "credit" in h_lower or "contribut" in h_lower:
+                              current_section = "credits"
+                          elif ("fix" in h_lower or "resolve" in h_lower) and not (
+                              "improvement" in h_lower or "what" in h_lower or "feature" in h_lower
+                          ):
+                              current_section = "fixes"
+                              if line_str.startswith("###") and h_lower not in ("bug fixes", "fixes", "fixes & improvements"):
+                                  fixes.append(f"### {heading}")
+                          elif any(k in h_lower for k in ("improvement", "feature", "what", "vivix", "upstream", "audio", "font", "preset", "ui")):
+                              current_section = "features"
+                              if line_str.startswith("###") and h_lower not in ("improvements", "what's new"):
+                                  features.append(f"### {heading}")
                       else:
-                          clean_line = line_str.lstrip("*-• ").strip()
-                          if "fix" in clean_line.lower() or "resolve" in clean_line.lower():
+                          clean_line = line_str[2:].strip() if line_str.startswith(("- ", "* ", "• ")) else line_str.lstrip("-• ").strip()
+                          if not clean_line:
+                              continue
+                          if current_section == "credits":
+                              credits.append(clean_line)
+                          elif current_section == "fixes":
                               fixes.append(clean_line)
-                          else:
+                          elif current_section == "features":
                               features.append(clean_line)
+                          else:
+                              if "fix" in clean_line.lower() or "resolve" in clean_line.lower():
+                                  fixes.append(clean_line)
+                              else:
+                                  features.append(clean_line)
           else:
               features.append("Bug fixes and performance improvements.")
-              
+
+          feature_bullets = [item for item in features if not item.startswith("#")]
           if not description:
               summary_items = []
-              for feat in features[:3]:
+              for feat in feature_bullets[:3]:
                   val = feat
                   for prefix in ["added new ", "added a ", "added ", "updated new ", "updated ", "new "]:
                       if val.lower().startswith(prefix):
@@ -212,10 +239,10 @@ jobs:
                   if val:
                       val = val[0].lower() + val[1:]
                   summary_items.append(val)
-              
+
               if summary_items:
                   desc_text = "brings " + ", ".join(summary_items)
-                  if len(features) > 3:
+                  if len(feature_bullets) > 3:
                       desc_text += ", and other improvements."
                   else:
                       desc_text += "."
@@ -224,7 +251,7 @@ jobs:
                   description = f"ViViX v{version_name} {desc_text}"
               else:
                   description = f"ViViX v{version_name} brings new updates, features, and bug fixes."
-                  
+
           changelog_sections = []
           if features:
               changelog_sections.append({
@@ -236,23 +263,28 @@ jobs:
                   "title": "Fixes & Improvements",
                   "items": fixes
               })
-              
+          if credits:
+              changelog_sections.append({
+                  "title": "Credits & Contributions",
+                  "items": credits
+              })
+
           changelog_sections.append({
               "title": "Support",
               "items": [
-                  "Support development on Ko-fi: https://ko-fi.com/vividhpashokan",
-                  "Support via UPI: vividhpashokan@axl",
-                  "Support via PayPal: https://www.paypal.me/vividhpashokan"
+                  "Support upstream Vivi Music development on Ko-fi: https://ko-fi.com/vividhpashokan",
+                  "Support upstream Vivi Music via UPI: vividhpashokan@axl",
+                  "Support upstream Vivi Music via PayPal: https://www.paypal.me/vividhpashokan"
               ]
           })
-              
+
           data = {
               "version": version_name,
               "description": description,
               "image": image_url,
               "changelog": changelog_sections
           }
-          
+
           with open("release_assets/changelog.json", "w", encoding="utf-8") as f:
               json.dump(data, f, indent=2)
 
@@ -265,11 +297,11 @@ jobs:
           NOTES_FILE="Changelog/Stablemd/${VERSION_CODE}.md"
           
           if [ -f "$NOTES_FILE" ]; then
-            cat "$NOTES_FILE" > release_notes.txt
+            grep -viE '^(description|image)::' "$NOTES_FILE" > release_notes.txt || cat "$NOTES_FILE" > release_notes.txt
           else
             echo "Release v$VERSION_NAME" > release_notes.txt
           fi
-          echo -e "\n\n☕ Support development on Ko-fi: https://ko-fi.com/vividhpashokan\n💸 Support via UPI: vividhpashokan@axl\n💳 Support via PayPal: https://www.paypal.me/vividhpashokan" >> release_notes.txt
+          echo -e "\n\n☕ Support upstream Vivi Music on Ko-fi: https://ko-fi.com/vividhpashokan\n💸 Support via UPI: vividhpashokan@axl\n💳 Support via PayPal: https://www.paypal.me/vividhpashokan" >> release_notes.txt
           
           gh release create "v$VERSION_NAME" release_assets/* \
             --title "ViViX v$VERSION_NAME" \

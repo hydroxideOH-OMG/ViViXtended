@@ -9,7 +9,7 @@ package com.music.vivi.constants
  * Repository coordinates and release endpoints for the ViViXtended fork (`vivialpha`).
  */
 object AppRepository {
-    const val OWNER = "hydroxideOH-OMG"
+    const val OWNER = "notarealpie"
     const val REPO = "ViViXtended"
     const val BRANCH = "vivialpha"
     const val APP_DISPLAY_NAME = "ViViX"

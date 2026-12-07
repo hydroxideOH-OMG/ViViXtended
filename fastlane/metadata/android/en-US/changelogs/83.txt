@@ -1,8 +1,9 @@
-We are constantly working to improve your ViViX experience!
+ViViX v7.0.4 is our first stable release, combining Vivi Music 7.0.4 with ViViX exclusive features!
 
-This update includes:
-• Material 3 Expressive redesigns across the Library, Player, Queue, Stats, and 3-dot Menus.
-• Optimisation of the APK for faster performance, smoother transitions, and bug fixes.
+• New Vibrant AMOLED defaults + Google Sans Flex & on-demand downloadable fonts
+• M3 Expressive Player, Queue, Stats, Library & 3-dot Menus
+• Audio normalization, crossfade & volume-spike fixes
+• Offline multi-script romanization & persistent AI lyrics
 
-For further details on all the new changes and additional release information, please check out our official changelog here:
-https://github.com/hydroxideOH-OMG/ViViXtended/releases
+Built by @notarealpie on Vivi Music (@vivizzz007):
+https://github.com/notarealpie/ViViXtended/releases
