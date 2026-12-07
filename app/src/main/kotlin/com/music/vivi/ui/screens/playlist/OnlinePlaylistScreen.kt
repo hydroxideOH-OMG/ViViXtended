@@ -499,7 +499,6 @@ private fun OnlinePlaylistHeader(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
-    val menuState = LocalMenuState.current
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
@@ -670,16 +669,6 @@ private fun OnlinePlaylistHeader(
                                     .forEach { insert(it) }
                             }
                         }
-                    }
-                },
-                onMoreClick = {
-                    menuState.show {
-                        YouTubePlaylistMenu(
-                            playlist = playlist,
-                            songs = songs,
-                            coroutineScope = coroutineScope,
-                            onDismiss = menuState::dismiss,
-                        )
                     }
                 },
             )
