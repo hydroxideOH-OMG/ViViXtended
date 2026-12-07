@@ -30,7 +30,7 @@ object ViViXDefaults {
     const val FROSTED_MINI_PLAYER = false
     val SLIDER_STYLE = SliderStyle.WAVY
     const val SQUIGGLY_SLIDER = true
-    const val PLAYER_SLIDER_THICKNESS = DEFAULT_PLAYER_SLIDER_THICKNESS
+    const val PLAYER_SLIDER_THICKNESS = 1.0f
     const val THUMBNAIL_CORNER_RADIUS = 8.0f
     const val CROP_ALBUM_ART = false
     const val ROTATING_THUMBNAIL = false
