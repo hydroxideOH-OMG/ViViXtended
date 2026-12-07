@@ -51,7 +51,7 @@ jobs:
         if: steps.check_commits.outputs.cancel == 'false'
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: true
+          cache-cleanup: on-success
 
       - name: Setup FFTW for Android
         if: steps.check_commits.outputs.cancel == 'false'
@@ -83,7 +83,7 @@ jobs:
           VIVI_GITHUB_CLIENT_ID: ${{ secrets.VIVI_GITHUB_CLIENT_ID }}
           VIVI_GITHUB_CLIENT_SECRET: ${{ secrets.VIVI_GITHUB_CLIENT_SECRET }}
         run: |
-          ./gradlew assembleUniversalGmsRelease -Pnightly=true --no-configuration-cache --console=plain --warning-mode summary -x lint
+          ./gradlew assembleUniversalGmsRelease -Pnightly=true --console=plain --warning-mode summary -x lint -x lintVitalAnalyzeRelease --max-workers=4
 
       - name: Sign APK
         if: steps.check_commits.outputs.cancel == 'false'
