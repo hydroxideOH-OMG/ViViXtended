@@ -7,7 +7,9 @@ package com.music.vivi.ui.component
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,12 +34,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,9 +56,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,9 +69,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import coil3.compose.AsyncImage
+import com.music.vivi.R
 import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
@@ -344,10 +352,11 @@ data class ExpressiveQuickAction(
     val onClick: () -> Unit,
     val enabled: Boolean = true,
     val highlighted: Boolean = false,
+    val isLoading: Boolean = false,
 )
 
 /**
- * Connected M3E quick-action strip using pill outer caps and 8.dp inner seams with 2.dp gaps.
+ * Connected M3E quick-action pill strip with stacked icon + label layout so text never clips.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -358,26 +367,27 @@ fun ExpressiveQuickActionRow(
     if (actions.isEmpty()) return
     val motionScheme = MaterialTheme.motionScheme
     val reducedMotion = rememberReducedMotion()
+    val haptic = LocalHapticFeedback.current
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         actions.forEachIndexed { index, action ->
             val shape = when {
                 actions.size == 1 -> CircleShape
                 index == 0 -> RoundedCornerShape(
-                    topStart = 28.dp,
-                    bottomStart = 28.dp,
+                    topStart = 24.dp,
+                    bottomStart = 24.dp,
                     topEnd = 8.dp,
                     bottomEnd = 8.dp
                 )
                 index == actions.lastIndex -> RoundedCornerShape(
                     topStart = 8.dp,
                     bottomStart = 8.dp,
-                    topEnd = 28.dp,
-                    bottomEnd = 28.dp
+                    topEnd = 24.dp,
+                    bottomEnd = 24.dp
                 )
                 else -> RoundedCornerShape(8.dp)
             }
@@ -386,20 +396,29 @@ fun ExpressiveQuickActionRow(
             val isPressed by interactionSource.collectIsPressedAsState()
             val pressScale by animateFloatAsState(
                 targetValue = if (!reducedMotion && action.enabled && isPressed) 0.96f else 1f,
-                animationSpec = motionScheme.fastSpatialSpec(),
+                animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
                 label = "quickActionPressScale"
             )
 
-            val containerColor = if (action.highlighted) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.secondaryContainer
-            }
-            val contentColor = if (action.highlighted) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            }
+            val colorSpec = if (reducedMotion) snap<Color>() else motionScheme.fastEffectsSpec()
+            val containerColor by animateColorAsState(
+                targetValue = if (action.highlighted) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+                animationSpec = colorSpec,
+                label = "quickActionContainer"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (action.highlighted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                animationSpec = colorSpec,
+                label = "quickActionContent"
+            )
 
             Surface(
                 shape = shape,
@@ -407,41 +426,55 @@ fun ExpressiveQuickActionRow(
                 contentColor = contentColor,
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
+                    .heightIn(min = 66.dp)
                     .graphicsLayer {
                         scaleX = pressScale
                         scaleY = pressScale
                     }
+                    .clip(shape)
                     .clickable(
                         enabled = action.enabled,
                         interactionSource = interactionSource,
                         indication = androidx.compose.material3.ripple(),
-                        onClick = action.onClick
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            action.onClick()
+                        }
                     )
                     .alpha(if (action.enabled) 1f else 0.42f)
                     .semantics { role = Role.Button }
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        painter = painterResource(id = action.icon),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = contentColor
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    if (action.isLoading) {
+                        CircularWavyProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = contentColor,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(id = action.icon),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = contentColor
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = action.label,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 14.sp,
+                        ),
                         color = contentColor,
                         textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee(iterations = 1)
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -450,7 +483,7 @@ fun ExpressiveQuickActionRow(
 }
 
 /**
- * Shared song context header card used at the top of M3E bottom-sheet menus.
+ * Shared M3E artwork header card used at the top of bottom-sheet menus.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -459,13 +492,18 @@ fun ExpressiveMenuHeaderCard(
     title: String,
     subtitle: String?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(20.dp),
+    artworkShape: Shape = RoundedCornerShape(14.dp),
+    @DrawableRes placeholderIcon: Int = R.drawable.music_note,
+    leadingContent: (@Composable () -> Unit)? = null,
     badge: (@Composable () -> Unit)? = null,
+    badges: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         shape = shape,
         color = if (LocalPureBlack.current) {
-            MaterialTheme.colorScheme.surfaceContainer
+            MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
@@ -474,18 +512,37 @@ fun ExpressiveMenuHeaderCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = artworkUrl?.resize(144, 144),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            )
+            if (leadingContent != null) {
+                leadingContent()
+            } else if (!artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artworkUrl.resize(160, 160),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(artworkShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                )
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(artworkShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Icon(
+                        painter = painterResource(id = placeholderIcon),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -506,13 +563,109 @@ fun ExpressiveMenuHeaderCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (badges != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    badges()
+                }
             }
             if (badge != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 badge()
             }
+            if (trailingContent != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                trailingContent()
+            }
         }
     }
+}
+
+/**
+ * 48.dp spring-animated trailing action pill for [ExpressiveMenuHeaderCard] (e.g., Like / Subscribe).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveMenuHeaderActionButton(
+    @DrawableRes icon: Int,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    activeContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    activeContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (!reducedMotion && isPressed) 0.90f else 1f,
+        animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
+        label = "headerActionScale"
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = if (active) 14.dp else 24.dp,
+        animationSpec = if (reducedMotion) snap() else motionScheme.fastSpatialSpec(),
+        label = "headerActionRadius"
+    )
+    val colorSpec = if (reducedMotion) snap<Color>() else motionScheme.fastEffectsSpec()
+    val containerColor by animateColorAsState(
+        targetValue = if (active) activeContainerColor else MaterialTheme.colorScheme.surfaceContainerHighest,
+        animationSpec = colorSpec,
+        label = "headerActionContainer"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (active) activeContentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = colorSpec,
+        label = "headerActionContent"
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Surface(
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier
+            .size(48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
+            .semantics {
+                this.role = Role.Button
+                this.contentDescription = contentDescription
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(id = icon),
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveDownloadProgressIcon(
+    modifier: Modifier = Modifier,
+) {
+    CircularWavyProgressIndicator(
+        modifier = modifier.size(22.dp),
+    )
 }
 
 @Composable
@@ -522,9 +675,12 @@ fun ExpressiveMenuSectionLabel(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+        ),
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
+        modifier = modifier.padding(start = 6.dp, top = 16.dp, bottom = 6.dp)
     )
 }
 

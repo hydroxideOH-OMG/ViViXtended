@@ -1454,4 +1454,14 @@
     <string name="detail_lock_playlist">Lock playlist</string>
     <string name="detail_unlock_playlist">Unlock playlist</string>
     <string name="remove_download_album_confirm">Do you really want to remove all \"%s\" album songs from Downloads?</string>
+
+    <!-- Expressive Bottom Sheets & Library -->
+    <string name="menu_section_playback">Playback &amp; queue</string>
+    <string name="menu_section_library">Library &amp; downloads</string>
+    <string name="menu_section_explore">Explore &amp; details</string>
+    <string name="menu_section_manage">Manage</string>
+    <string name="menu_section_thumbnail">Custom thumbnail</string>
+    <string name="menu_selection_subtitle">Apply an action to all selected tracks</string>
+    <string name="library_toggle_view">Switch view mode</string>
+    <string name="library_see_all">See all %s</string>
 </resources>

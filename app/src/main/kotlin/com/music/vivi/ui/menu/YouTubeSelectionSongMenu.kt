@@ -6,13 +6,13 @@
 package com.music.vivi.ui.menu
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +48,10 @@ import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.playback.queues.ListQueue
 import com.music.vivi.ui.component.DefaultDialog
+import com.music.vivi.ui.component.ExpressiveDownloadProgressIcon
+import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
+import com.music.vivi.ui.component.ExpressiveQuickAction
+import com.music.vivi.ui.component.ExpressiveQuickActionRow
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
 import kotlinx.coroutines.launch
@@ -207,60 +211,96 @@ fun YouTubeSelectionSongMenu(
 
     LazyColumn(
         contentPadding = PaddingValues(
-            start = 8.dp,
-            top = 8.dp,
-            end = 8.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            start = 0.dp,
+            top = 0.dp,
+            end = 0.dp,
+            bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
+            ExpressiveSelectionHeaderCard(count = songSelection.size)
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+
+        item {
+            ExpressiveQuickActionRow(
+                actions = buildList {
+                    if (!isGuest) {
+                        add(
+                            ExpressiveQuickAction(
+                                icon = R.drawable.play,
+                                label = stringResource(R.string.play),
+                                highlighted = true,
+                                onClick = {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = context.getString(R.string.queue_all_songs),
+                                            items = songSelection.map { it.toMediaItem() },
+                                        ),
+                                    )
+                                    clearAction()
+                                    onDismiss()
+                                }
+                            )
+                        )
+                        add(
+                            ExpressiveQuickAction(
+                                icon = R.drawable.shuffle,
+                                label = stringResource(R.string.shuffle),
+                                onClick = {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = context.getString(R.string.queue_all_songs),
+                                            items = songSelection.shuffled().map { it.toMediaItem() },
+                                        ),
+                                    )
+                                    clearAction()
+                                    onDismiss()
+                                }
+                            )
+                        )
+                    }
+                    add(
+                        ExpressiveQuickAction(
+                            icon = R.drawable.playlist_add,
+                            label = stringResource(R.string.add_to_playlist),
+                            highlighted = isGuest,
+                            onClick = {
+                                showChoosePlaylistDialog = true
+                            }
+                        )
+                    )
+                }
+            )
+        }
+
+        if (!isGuest) {
+            item {
+                ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_playback))
+                Material3MenuGroup(
+                    expressive = true,
+                    items = listOf(
+                        Material3MenuItemData(
+                            icon = { Icon(painterResource(R.drawable.queue_music), null) },
+                            title = { Text(stringResource(R.string.add_to_queue)) },
+                            description = { Text(stringResource(R.string.add_to_queue_desc)) },
+                            onClick = {
+                                playerConnection.addToQueue(songSelection.map { it.toMediaItem() })
+                                clearAction()
+                                onDismiss()
+                            },
+                        )
+                    )
+                )
+            }
+        }
+
+        item {
+            ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_library))
             Material3MenuGroup(
                 expressive = true,
-                items = listOfNotNull(
-                    if (!isGuest) Material3MenuItemData(
-                        icon = { Icon(painterResource(R.drawable.play), null) },
-                        title = { Text(stringResource(R.string.play)) },
-                        onClick = {
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title = context.getString(R.string.queue_all_songs),
-                                    items = songSelection.map { it.toMediaItem() },
-                                ),
-                            )
-                            clearAction()
-                            onDismiss()
-                        },
-                    ) else null,
-                    if (!isGuest) Material3MenuItemData(
-                        icon = { Icon(painterResource(R.drawable.shuffle), null) },
-                        title = { Text(stringResource(R.string.shuffle)) },
-                        onClick = {
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title = context.getString(R.string.queue_all_songs),
-                                    items = songSelection.shuffled().map { it.toMediaItem() },
-                                ),
-                            )
-                            clearAction()
-                            onDismiss()
-                        },
-                    ) else null,
-                    if (!isGuest) Material3MenuItemData(
-                        icon = { Icon(painterResource(R.drawable.queue_music), null) },
-                        title = { Text(stringResource(R.string.add_to_queue)) },
-                        onClick = {
-                            playerConnection.addToQueue(songSelection.map { it.toMediaItem() })
-                            clearAction()
-                            onDismiss()
-                        },
-                    ) else null,
-                    Material3MenuItemData(
-                        icon = { Icon(painterResource(R.drawable.playlist_add), null) },
-                        title = { Text(stringResource(R.string.add_to_playlist)) },
-                        onClick = {
-                            showChoosePlaylistDialog = true
-                        },
-                    ),
+                items = listOf(
                     Material3MenuItemData(
                         title = {
                             Text(
@@ -277,6 +317,7 @@ fun YouTubeSelectionSongMenu(
                                 contentDescription = null,
                             )
                         },
+                        isSelected = allInLibrary,
                         onClick = {
                             if (allInLibrary) {
                                 database.query {
@@ -285,7 +326,6 @@ fun YouTubeSelectionSongMenu(
                                     }
                                 }
                                 coroutineScope.launch {
-                                    // Use the new reliable method that fetches fresh tokens
                                     songSelection.forEach { song ->
                                         YouTube.toggleSongLibrary(song.id, false)
                                     }
@@ -298,7 +338,6 @@ fun YouTubeSelectionSongMenu(
                                     }
                                 }
                                 coroutineScope.launch {
-                                    // Use the new reliable method that fetches fresh tokens
                                     songSelection.filter { song ->
                                         song.toMediaMetadata().inLibrary == null
                                     }.forEach { song ->
@@ -313,17 +352,14 @@ fun YouTubeSelectionSongMenu(
                     when (downloadState) {
                         Download.STATE_COMPLETED -> {
                             Material3MenuItemData(
-                                title = {
-                                    Text(
-                                        text = stringResource(R.string.remove_download)
-                                    )
-                                },
+                                title = { Text(text = stringResource(R.string.remove_download)) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(R.drawable.offline),
                                         contentDescription = null
                                     )
                                 },
+                                isSelected = true,
                                 onClick = {
                                     showRemoveDownloadDialog = true
                                 }
@@ -333,11 +369,9 @@ fun YouTubeSelectionSongMenu(
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.downloading)) },
                                 icon = {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.dp
-                                    )
+                                    ExpressiveDownloadProgressIcon()
                                 },
+                                isSelected = true,
                                 onClick = {
                                     showRemoveDownloadDialog = true
                                 }
@@ -346,6 +380,7 @@ fun YouTubeSelectionSongMenu(
                         else -> {
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.action_download)) },
+                                description = { Text(text = stringResource(R.string.download_desc)) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(R.drawable.download),
@@ -389,14 +424,13 @@ fun YouTubeSelectionSongMenu(
                                 contentDescription = null,
                             )
                         },
+                        isSelected = allLiked,
                         onClick = {
                             database.transaction {
                                 songSelection.forEach { song ->
                                     val metadata = song.toMediaMetadata()
                                     if ((!allLiked && !metadata.liked) || allLiked) {
-                                        // Insert the song first if it doesn't exist
                                         insert(metadata)
-                                        // Create SongEntity with toggled like status
                                         val songEntity = com.music.vivi.db.entities.SongEntity(
                                             id = metadata.id,
                                             title = metadata.title,

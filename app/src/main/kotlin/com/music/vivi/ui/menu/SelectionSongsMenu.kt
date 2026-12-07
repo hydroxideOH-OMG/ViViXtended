@@ -6,7 +6,8 @@
 package com.music.vivi.ui.menu
 
 import android.annotation.SuppressLint
-import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,12 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,14 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
@@ -58,15 +61,44 @@ import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.playback.queues.ListQueue
 import com.music.vivi.ui.component.DefaultDialog
+import com.music.vivi.ui.component.ExpressiveDownloadProgressIcon
+import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
+import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
+import com.music.vivi.ui.component.ExpressiveQuickAction
+import com.music.vivi.ui.component.ExpressiveQuickActionRow
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
-import com.music.vivi.ui.component.NewAction
-import com.music.vivi.ui.component.NewActionGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExpressiveSelectionHeaderCard(count: Int) {
+    ExpressiveMenuHeaderCard(
+        artworkUrl = null,
+        title = pluralStringResource(R.plurals.n_song, count, count),
+        subtitle = stringResource(R.string.menu_selection_subtitle),
+        leadingContent = {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(MaterialShapes.Cookie9Sided.toShape())
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                )
+            }
+        },
+    )
+}
 
 @SuppressLint("MutableCollectionMutableState")
 @Composable
@@ -128,10 +160,6 @@ fun SelectionSongMenu(
         mutableStateOf(false)
     }
 
-    val notAddedList by remember {
-        mutableStateOf(mutableListOf<Song>())
-    }
-
     AddToPlaylistDialog(
         isVisible = showChoosePlaylistDialog,
         onGetSong = { playlist ->
@@ -191,112 +219,45 @@ fun SelectionSongMenu(
         )
     }
 
-    val configuration = LocalConfiguration.current
-    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-
     LazyColumn(
         contentPadding = PaddingValues(
             start = 0.dp,
             top = 0.dp,
             end = 0.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
-            NewActionGrid(
-                actions = listOfNotNull(
-                    if (!isGuest) NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.play),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.play),
-                        onClick = {
-                            onDismiss()
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title = "Selection",
-                                    items = songSelection.map { it.toMediaItem() },
-                                ),
-                            )
-                            clearAction()
-                        }
-                    ) else null,
-                    if (!isGuest) NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.shuffle),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.shuffle),
-                        onClick = {
-                            onDismiss()
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title = "Selection",
-                                    items = songSelection.shuffled().map { it.toMediaItem() },
-                                ),
-                            )
-                            clearAction()
-                        }
-                    ) else null,
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.playlist_add),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.add_to_playlist),
-                        onClick = {
-                            showChoosePlaylistDialog = true
-                        }
-                    )
-                ),
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
-            )
+            ExpressiveSelectionHeaderCard(count = songSelection.size)
         }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+
         item {
-            Material3MenuGroup(
-                expressive = true,
-                items = buildList {
+            ExpressiveQuickActionRow(
+                actions = buildList {
                     if (!isGuest) {
                         add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.play_next)) },
-                                description = { Text(text = stringResource(R.string.play_next_desc)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.playlist_play),
-                                        contentDescription = null,
-                                    )
-                                },
+                            ExpressiveQuickAction(
+                                icon = R.drawable.play,
+                                label = stringResource(R.string.play),
+                                highlighted = true,
                                 onClick = {
                                     onDismiss()
-                                    playerConnection.playNext(songSelection.map { it.toMediaItem() })
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = "Selection",
+                                            items = songSelection.map { it.toMediaItem() },
+                                        ),
+                                    )
                                     clearAction()
                                 }
                             )
                         )
                         add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.shuffle)) },
-                                description = { Text(text = stringResource(R.string.add_to_queue_desc)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.shuffle),
-                                        contentDescription = null,
-                                    )
-                                },
+                            ExpressiveQuickAction(
+                                icon = R.drawable.shuffle,
+                                label = stringResource(R.string.shuffle),
                                 onClick = {
                                     onDismiss()
                                     playerConnection.playQueue(
@@ -309,39 +270,67 @@ fun SelectionSongMenu(
                                 }
                             )
                         )
-                        add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.add_to_queue)) },
-                                description = { Text(text = stringResource(R.string.add_to_queue_desc)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.queue_music),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    onDismiss()
-                                    playerConnection.addToQueue(songSelection.map { it.toMediaItem() })
-                                    clearAction()
-                                }
-                            )
-                        )
                     }
                     add(
-                        Material3MenuItemData(
-                            title = { Text(text = stringResource(R.string.add_to_playlist)) },
-                            description = { Text(text = stringResource(R.string.add_to_playlist_desc)) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.playlist_add),
-                                    contentDescription = null,
-                                )
-                            },
+                        ExpressiveQuickAction(
+                            icon = R.drawable.playlist_add,
+                            label = stringResource(R.string.add_to_playlist),
+                            highlighted = isGuest,
                             onClick = {
                                 showChoosePlaylistDialog = true
                             }
                         )
                     )
+                }
+            )
+        }
+
+        if (!isGuest) {
+            item {
+                ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_playback))
+                Material3MenuGroup(
+                    expressive = true,
+                    items = listOf(
+                        Material3MenuItemData(
+                            title = { Text(text = stringResource(R.string.play_next)) },
+                            description = { Text(text = stringResource(R.string.play_next_desc)) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.playlist_play),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onDismiss()
+                                playerConnection.playNext(songSelection.map { it.toMediaItem() })
+                                clearAction()
+                            }
+                        ),
+                        Material3MenuItemData(
+                            title = { Text(text = stringResource(R.string.add_to_queue)) },
+                            description = { Text(text = stringResource(R.string.add_to_queue_desc)) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.queue_music),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onDismiss()
+                                playerConnection.addToQueue(songSelection.map { it.toMediaItem() })
+                                clearAction()
+                            }
+                        ),
+                    )
+                )
+            }
+        }
+
+        item {
+            ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_library))
+            Material3MenuGroup(
+                expressive = true,
+                items = buildList {
                     add(
                         Material3MenuItemData(
                             title = {
@@ -359,6 +348,7 @@ fun SelectionSongMenu(
                                     contentDescription = null,
                                 )
                             },
+                            isSelected = allInLibrary,
                             onClick = {
                                 if (allInLibrary) {
                                     database.query {
@@ -367,7 +357,6 @@ fun SelectionSongMenu(
                                         }
                                     }
                                     coroutineScope.launch {
-                                        // Use the new reliable method that fetches fresh tokens
                                         songSelection.forEach { song ->
                                             YouTube.toggleSongLibrary(song.id, false)
                                         }
@@ -380,7 +369,6 @@ fun SelectionSongMenu(
                                         }
                                     }
                                     coroutineScope.launch {
-                                        // Use the new reliable method that fetches fresh tokens
                                         songSelection.filter { it.song.inLibrary == null }
                                             .forEach { song ->
                                                 YouTube.toggleSongLibrary(song.id, true)
@@ -390,31 +378,18 @@ fun SelectionSongMenu(
                             }
                         )
                     )
-                }
-            )
-        }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
-        item {
-            Material3MenuGroup(
-                expressive = true,
-                items = buildList {
                     add(
                         when (downloadState) {
                             Download.STATE_COMPLETED -> {
                                 Material3MenuItemData(
-                                    title = {
-                                        Text(
-                                            text = stringResource(R.string.remove_download)
-                                        )
-                                    },
+                                    title = { Text(text = stringResource(R.string.remove_download)) },
                                     icon = {
                                         Icon(
                                             painter = painterResource(R.drawable.offline),
                                             contentDescription = null
                                         )
                                     },
+                                    isSelected = true,
                                     onClick = {
                                         showRemoveDownloadDialog = true
                                     }
@@ -424,11 +399,9 @@ fun SelectionSongMenu(
                                 Material3MenuItemData(
                                     title = { Text(text = stringResource(R.string.downloading)) },
                                     icon = {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            strokeWidth = 2.dp
-                                        )
+                                        ExpressiveDownloadProgressIcon()
                                     },
+                                    isSelected = true,
                                     onClick = {
                                         showRemoveDownloadDialog = true
                                     }
@@ -437,6 +410,7 @@ fun SelectionSongMenu(
                             else -> {
                                 Material3MenuItemData(
                                     title = { Text(text = stringResource(R.string.action_download)) },
+                                    description = { Text(text = stringResource(R.string.download_desc)) },
                                     icon = {
                                         Icon(
                                             painter = painterResource(R.drawable.download),
@@ -480,12 +454,13 @@ fun SelectionSongMenu(
                                     contentDescription = null,
                                 )
                             },
+                            isSelected = allLiked,
                             onClick = {
-                                val allLiked = songSelection.all { it.song.liked }
+                                val currentAllLiked = songSelection.all { it.song.liked }
                                 onDismiss()
                                 database.query {
                                     songSelection.forEach { song ->
-                                        if ((!allLiked && !song.song.liked) || allLiked) {
+                                        if ((!currentAllLiked && !song.song.liked) || currentAllLiked) {
                                             val s = song.song.toggleLike()
                                             update(s)
                                             syncUtils.likeSong(s)
@@ -498,11 +473,17 @@ fun SelectionSongMenu(
                     if (songPosition?.isNotEmpty() == true) {
                         add(
                             Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.delete)) },
+                                title = {
+                                    Text(
+                                        text = stringResource(R.string.delete),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
                                 icon = {
                                     Icon(
                                         painter = painterResource(R.drawable.delete),
                                         contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
                                     )
                                 },
                                 onClick = {
@@ -537,7 +518,6 @@ fun SelectionMediaMetadataMenu(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
-    val coroutineScope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current ?: return
     val listenTogetherManager = com.music.vivi.LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && listenTogetherManager.isHost == false
@@ -548,10 +528,6 @@ fun SelectionMediaMetadataMenu(
 
     var showChoosePlaylistDialog by rememberSaveable {
         mutableStateOf(false)
-    }
-
-    val notAddedList by remember {
-        mutableStateOf(mutableListOf<Song>())
     }
 
     AddToPlaylistDialog(
@@ -634,46 +610,75 @@ fun SelectionMediaMetadataMenu(
         )
     }
 
+    val playbackItems = buildList {
+        if (!isGuest) {
+            add(
+                Material3MenuItemData(
+                    title = { Text(text = stringResource(R.string.add_to_queue)) },
+                    description = { Text(text = stringResource(R.string.add_to_queue_desc)) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.queue_music),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        onDismiss()
+                        playerConnection.addToQueue(songSelection.map { it.toMediaItem() })
+                        clearAction()
+                    }
+                )
+            )
+            if (currentItems.isNotEmpty()) {
+                add(
+                    Material3MenuItemData(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.delete),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            onDismiss()
+                            playerConnection.player.removeWindows(currentItems)
+                            clearAction()
+                        }
+                    )
+                )
+            }
+        }
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(
             start = 0.dp,
             top = 0.dp,
             end = 0.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
-            Material3MenuGroup(
-                expressive = true,
-                items = buildList {
-                    if (currentItems.isNotEmpty() && !isGuest) {
-                        add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.delete)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.delete),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    onDismiss()
-                                    playerConnection.player.removeWindows(currentItems)
-                                    clearAction()
-                                }
-                            )
-                        )
-                    }
+            ExpressiveSelectionHeaderCard(count = songSelection.size)
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+
+        item {
+            ExpressiveQuickActionRow(
+                actions = buildList {
                     if (!isGuest) {
                         add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.play)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.play),
-                                        contentDescription = null,
-                                    )
-                                },
+                            ExpressiveQuickAction(
+                                icon = R.drawable.play,
+                                label = stringResource(R.string.play),
+                                highlighted = true,
                                 onClick = {
                                     onDismiss()
                                     playerConnection.playQueue(
@@ -687,14 +692,9 @@ fun SelectionMediaMetadataMenu(
                             )
                         )
                         add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.shuffle)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.shuffle),
-                                        contentDescription = null,
-                                    )
-                                },
+                            ExpressiveQuickAction(
+                                icon = R.drawable.shuffle,
+                                label = stringResource(R.string.shuffle),
                                 onClick = {
                                     onDismiss()
                                     playerConnection.playQueue(
@@ -707,34 +707,12 @@ fun SelectionMediaMetadataMenu(
                                 }
                             )
                         )
-                        if (!isGuest) {
-                            add(
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.add_to_queue)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.queue_music),
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        onDismiss()
-                                        playerConnection.addToQueue(songSelection.map { it.toMediaItem() })
-                                        clearAction()
-                                    }
-                                )
-                            )
-                        }
                     }
                     add(
-                        Material3MenuItemData(
-                            title = { Text(text = stringResource(R.string.add_to_playlist)) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.playlist_add),
-                                    contentDescription = null,
-                                )
-                            },
+                        ExpressiveQuickAction(
+                            icon = R.drawable.playlist_add,
+                            label = stringResource(R.string.add_to_playlist),
+                            highlighted = isGuest,
                             onClick = {
                                 showChoosePlaylistDialog = true
                             }
@@ -744,111 +722,110 @@ fun SelectionMediaMetadataMenu(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        if (playbackItems.isNotEmpty()) {
+            item {
+                ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_playback))
+                Material3MenuGroup(
+                    expressive = true,
+                    items = playbackItems,
+                )
+            }
+        }
 
         item {
+            ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_library))
             Material3MenuGroup(
                 expressive = true,
-                items = buildList {
-                    add(
-                        Material3MenuItemData(
-                            title = {
-                                Text(
-                                    text = stringResource(R.string.like_all)
+                items = listOf(
+                    Material3MenuItemData(
+                        title = {
+                            Text(
+                                text = stringResource(
+                                    if (allLiked) R.string.dislike_all else R.string.like_all
                                 )
-                            },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(
-                                        if (allLiked) R.drawable.favorite else R.drawable.favorite_border
-                                    ),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                database.query {
-                                    if (allLiked) {
-                                        songSelection.forEach { song ->
-                                            update(song.toSongEntity().toggleLike())
-                                        }
-                                    } else {
-                                        songSelection.filter { !it.liked }.forEach { song ->
-                                            update(song.toSongEntity().toggleLike())
-                                        }
+                            )
+                        },
+                        icon = {
+                            Icon(
+                                painter = painterResource(
+                                    if (allLiked) R.drawable.favorite else R.drawable.favorite_border
+                                ),
+                                contentDescription = null,
+                            )
+                        },
+                        isSelected = allLiked,
+                        onClick = {
+                            database.query {
+                                if (allLiked) {
+                                    songSelection.forEach { song ->
+                                        update(song.toSongEntity().toggleLike())
+                                    }
+                                } else {
+                                    songSelection.filter { !it.liked }.forEach { song ->
+                                        update(song.toSongEntity().toggleLike())
                                     }
                                 }
                             }
-                        )
-                    )
-                    add(
-                        when (downloadState) {
-                            Download.STATE_COMPLETED -> {
-                                Material3MenuItemData(
-                                    title = {
-                                        Text(
-                                            text = stringResource(R.string.remove_download),
-                                            color = MaterialTheme.colorScheme.surface
-                                        )
-                                    },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.offline),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.surface
-                                        )
-                                    },
-                                    onClick = {
-                                        showRemoveDownloadDialog = true
-                                    },
-                                    cardColors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.onSurface
-                                    )
-                                )
-                            }
-                            Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.downloading)) },
-                                    icon = {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    },
-                                    onClick = {
-                                        showRemoveDownloadDialog = true
-                                    }
-                                )
-                            }
-                            else -> {
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.action_download)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.download),
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        songSelection.forEach { song ->
-                                            val downloadRequest =
-                                                DownloadRequest
-                                                    .Builder(song.id, song.id.toUri())
-                                                    .setCustomCacheKey(song.id)
-                                                    .setData(song.title.toByteArray())
-                                                    .build()
-                                            DownloadService.sendAddDownload(
-                                                context,
-                                                ExoDownloadService::class.java,
-                                                downloadRequest,
-                                                false,
-                                            )
-                                        }
-                                    }
-                                )
-                            }
                         }
-                    )
-                }
+                    ),
+                    when (downloadState) {
+                        Download.STATE_COMPLETED -> {
+                            Material3MenuItemData(
+                                title = { Text(text = stringResource(R.string.remove_download)) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.offline),
+                                        contentDescription = null,
+                                    )
+                                },
+                                isSelected = true,
+                                onClick = {
+                                    showRemoveDownloadDialog = true
+                                },
+                            )
+                        }
+                        Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
+                            Material3MenuItemData(
+                                title = { Text(text = stringResource(R.string.downloading)) },
+                                icon = {
+                                    ExpressiveDownloadProgressIcon()
+                                },
+                                isSelected = true,
+                                onClick = {
+                                    showRemoveDownloadDialog = true
+                                }
+                            )
+                        }
+                        else -> {
+                            Material3MenuItemData(
+                                title = { Text(text = stringResource(R.string.action_download)) },
+                                description = { Text(text = stringResource(R.string.download_desc)) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.download),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    songSelection.forEach { song ->
+                                        val downloadRequest =
+                                            DownloadRequest
+                                                .Builder(song.id, song.id.toUri())
+                                                .setCustomCacheKey(song.id)
+                                                .setData(song.title.toByteArray())
+                                                .build()
+                                        DownloadService.sendAddDownload(
+                                            context,
+                                            ExoDownloadService::class.java,
+                                            downloadRequest,
+                                            false,
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
+                )
             )
         }
     }

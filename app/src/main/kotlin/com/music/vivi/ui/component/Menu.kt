@@ -7,12 +7,12 @@ package com.music.vivi.ui.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,63 +24,60 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.music.vivi.R
 import com.music.vivi.ui.theme.LocalPureBlack
+import com.music.vivi.ui.utils.rememberReducedMotion
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Material3MenuGroup(
     items: List<Material3MenuItemData>,
-    expressive: Boolean = false
+    expressive: Boolean = true
 ) {
+    if (items.isEmpty()) return
+    val isPureBlack = LocalPureBlack.current
+    val reducedMotion = rememberReducedMotion()
+    val motionScheme = MaterialTheme.motionScheme
+
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (expressive) 2.dp else 4.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         items.forEachIndexed { index, item ->
-            val shape = if (expressive) {
-                when {
-                    items.size == 1 -> RoundedCornerShape(16.dp)
-                    index == 0 -> RoundedCornerShape(
-                        topStart = 16.dp,
-                        topEnd = 16.dp,
-                        bottomStart = 4.dp,
-                        bottomEnd = 4.dp
-                    )
-                    index == items.size - 1 -> RoundedCornerShape(
-                        topStart = 4.dp,
-                        topEnd = 4.dp,
-                        bottomStart = 16.dp,
-                        bottomEnd = 16.dp
-                    )
-                    else -> RoundedCornerShape(4.dp)
-                }
-            } else {
-                when {
-                    items.size == 1 -> RoundedCornerShape(24.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                    index == items.size - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                    else -> RoundedCornerShape(6.dp)
-                }
+            val outerRadius = if (expressive) 20.dp else 22.dp
+            val innerRadius = 6.dp
+            val shape = when {
+                items.size == 1 -> RoundedCornerShape(outerRadius)
+                index == 0 -> RoundedCornerShape(
+                    topStart = outerRadius,
+                    topEnd = outerRadius,
+                    bottomStart = innerRadius,
+                    bottomEnd = innerRadius
+                )
+                index == items.lastIndex -> RoundedCornerShape(
+                    topStart = innerRadius,
+                    topEnd = innerRadius,
+                    bottomStart = outerRadius,
+                    bottomEnd = outerRadius
+                )
+                else -> RoundedCornerShape(innerRadius)
             }
 
-            val isPureBlack = LocalPureBlack.current
             val resolvedColors = if (item.cardColors != null) {
                 item.cardColors
-            } else if (expressive) {
+            } else {
                 val targetContainer = when {
                     item.isHighlighted -> MaterialTheme.colorScheme.primaryContainer
                     item.isSelected -> MaterialTheme.colorScheme.secondaryContainer
@@ -92,103 +89,60 @@ fun Material3MenuGroup(
                     item.isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
                     else -> MaterialTheme.colorScheme.onSurface
                 }
+                val colorSpec = if (reducedMotion) snap() else motionScheme.fastEffectsSpec()
                 val containerColor by animateColorAsState(
                     targetValue = targetContainer,
+                    animationSpec = colorSpec,
                     label = "menuRowContainer"
                 )
                 val contentColor by animateColorAsState(
                     targetValue = targetContent,
+                    animationSpec = colorSpec,
                     label = "menuRowContent"
                 )
                 CardDefaults.cardColors(
                     containerColor = containerColor,
                     contentColor = contentColor
                 )
-            } else {
-                CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
             }
 
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize(),
+                    .animateContentSize(
+                        animationSpec = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec()
+                    ),
                 shape = shape,
                 colors = resolvedColors,
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                if (expressive) {
-                    ExpressiveMenuItemRow(item = item)
-                } else {
-                    Material3MenuItemRow(item = item)
-                }
+                ExpressiveMenuItemRow(item = item)
             }
-        }
-    }
-}
-
-@Composable
-private fun Material3MenuItemRow(
-    item: Material3MenuItemData
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                enabled = item.onClick != null,
-                onClick = { item.onClick?.invoke() }
-            )
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        item.icon?.let { icon ->
-            icon()
-            Spacer(modifier = Modifier.width(16.dp))
-        }
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
-                item.title()
-            }
-
-            item.description?.let { desc ->
-                Spacer(modifier = Modifier.height(2.dp))
-                ProvideTextStyle(
-                    MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                ) {
-                    desc()
-                }
-            }
-        }
-        item.trailingContent?.let { trailing ->
-            Spacer(modifier = Modifier.width(8.dp))
-            trailing()
         }
     }
 }
 
 /**
- * Expressive segmented list item with unboxed M3 leading icon and row-level active emphasis.
+ * Expressive segmented list item with unboxed M3 leading icon, haptic feedback, and row-level active emphasis.
  */
 @Composable
 private fun ExpressiveMenuItemRow(
     item: Material3MenuItemData
 ) {
+    val haptic = LocalHapticFeedback.current
     val isEmphasized = item.isSelected || item.isHighlighted || item.cardColors != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
                 enabled = item.onClick != null,
-                onClick = { item.onClick?.invoke() }
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    item.onClick?.invoke()
+                }
             )
             .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         item.icon?.let { icon ->
@@ -236,7 +190,7 @@ private fun ExpressiveMenuItemRow(
         }
 
         item.trailingContent?.let { trailing ->
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             trailing()
         }
     }

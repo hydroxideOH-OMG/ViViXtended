@@ -7,7 +7,6 @@ package com.music.vivi.ui.menu
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -23,13 +22,9 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,8 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -68,21 +61,24 @@ import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
 import com.music.vivi.constants.ListThumbnailSize
 import com.music.vivi.constants.ThumbnailCornerRadius
-import com.music.vivi.db.entities.SpeedDialItem
 import com.music.vivi.db.entities.PlaylistEntity
 import com.music.vivi.db.entities.PlaylistSongMap
+import com.music.vivi.db.entities.SpeedDialItem
 import com.music.vivi.extensions.toMediaItem
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.playback.queues.YouTubeQueue
 import com.music.vivi.ui.component.DefaultDialog
+import com.music.vivi.ui.component.ExpressiveDownloadProgressIcon
+import com.music.vivi.ui.component.ExpressiveMenuHeaderActionButton
+import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
+import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
+import com.music.vivi.ui.component.ExpressiveQuickAction
+import com.music.vivi.ui.component.ExpressiveQuickActionRow
 import com.music.vivi.ui.component.ListDialog
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
-import com.music.vivi.ui.component.NewAction
-import com.music.vivi.ui.component.NewActionGrid
-import com.music.vivi.ui.component.YouTubeListItem
 import com.music.vivi.ui.utils.resize
 import com.music.vivi.utils.joinByBullet
 import com.music.vivi.utils.makeTimeString
@@ -141,64 +137,52 @@ fun YouTubePlaylistMenu(
         onDismiss = { showChoosePlaylistDialog = false },
     )
 
-    YouTubeListItem(
-        item = playlist,
-        backgroundColor = Color.Transparent,
-        trailingContent = {
-            if (playlist.id != "LM" && !playlist.isEditable) {
-                IconButton(
-                    onClick = {
-                        if (dbPlaylist?.playlist == null) {
-                            database.transaction {
-                                val playlistEntity = PlaylistEntity(
-                                    name = playlist.title,
-                                    browseId = playlist.id,
-                                    thumbnailUrl = playlist.thumbnail,
-                                    isEditable = playlist.isEditable,
-                                    remoteSongCount = playlist.songCountText?.let {
-                                        Regex("""\d+""").find(it)?.value?.toIntOrNull()
-                                    },
-                                    playEndpointParams = playlist.playEndpoint?.params,
-                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                    radioEndpointParams = playlist.radioEndpoint?.params
-                                ).toggleLike()
-                                insert(playlistEntity)
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    songs.ifEmpty {
-                                        YouTube.playlist(playlist.id).completed()
-                                            .getOrNull()?.songs.orEmpty()
-                                    }.map { it.toMediaMetadata() }
-                                        .onEach(::insert)
-                                        .mapIndexed { index, song ->
-                                            PlaylistSongMap(
-                                                songId = song.id,
-                                                playlistId = playlistEntity.id,
-                                                position = index,
-                                                setVideoId = song.setVideoId
-                                            )
-                                        }
-                                        .forEach(::insert)
-                                }
-                            }
-                        } else {
-                            database.transaction {
-                                val currentPlaylist = dbPlaylist!!.playlist
-                                update(currentPlaylist, playlist)
-                                update(currentPlaylist.toggleLike())
-                            }
+    val isBookmarked = dbPlaylist?.playlist?.bookmarkedAt != null
+    val playlistSubtitle = joinByBullet(
+        playlist.author?.name,
+        playlist.songCountText,
+    )
+    val onToggleBookmark = {
+        if (dbPlaylist?.playlist == null) {
+            database.transaction {
+                val playlistEntity = PlaylistEntity(
+                    name = playlist.title,
+                    browseId = playlist.id,
+                    thumbnailUrl = playlist.thumbnail,
+                    isEditable = playlist.isEditable,
+                    remoteSongCount = playlist.songCountText?.let {
+                        Regex("""\d+""").find(it)?.value?.toIntOrNull()
+                    },
+                    playEndpointParams = playlist.playEndpoint?.params,
+                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                    radioEndpointParams = playlist.radioEndpoint?.params
+                ).toggleLike()
+                insert(playlistEntity)
+                coroutineScope.launch(Dispatchers.IO) {
+                    songs.ifEmpty {
+                        YouTube.playlist(playlist.id).completed()
+                            .getOrNull()?.songs.orEmpty()
+                    }.map { it.toMediaMetadata() }
+                        .onEach(::insert)
+                        .mapIndexed { index, song ->
+                            PlaylistSongMap(
+                                songId = song.id,
+                                playlistId = playlistEntity.id,
+                                position = index,
+                                setVideoId = song.setVideoId
+                            )
                         }
-                    }
-                ) {
-                    Icon(
-                        painter = painterResource(if (dbPlaylist?.playlist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
-                        tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                        contentDescription = null
-                    )
+                        .forEach(::insert)
                 }
             }
+        } else {
+            database.transaction {
+                val currentPlaylist = dbPlaylist!!.playlist
+                update(currentPlaylist, playlist)
+                update(currentPlaylist.toggleLike())
+            }
         }
-    )
-    HorizontalDivider()
+    }
 
     var downloadState by remember {
         mutableIntStateOf(Download.STATE_STOPPED)
@@ -330,85 +314,86 @@ fun YouTubePlaylistMenu(
         }
     }
 
-    val configuration = LocalConfiguration.current
-    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    val quickActions = buildList {
+        if (!isGuest) {
+            playlist.playEndpoint?.let { playEndpoint ->
+                add(
+                    ExpressiveQuickAction(
+                        icon = R.drawable.play,
+                        label = stringResource(R.string.play),
+                        highlighted = true,
+                        onClick = {
+                            playerConnection.playQueue(YouTubeQueue(playEndpoint))
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            playlist.shuffleEndpoint?.let { shuffleEndpoint ->
+                add(
+                    ExpressiveQuickAction(
+                        icon = R.drawable.shuffle,
+                        label = stringResource(R.string.shuffle),
+                        onClick = {
+                            playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            playlist.radioEndpoint?.let { radioEndpoint ->
+                add(
+                    ExpressiveQuickAction(
+                        icon = R.drawable.radio,
+                        label = stringResource(R.string.start_radio),
+                        onClick = {
+                            playerConnection.playQueue(YouTubeQueue(radioEndpoint))
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(
             start = 0.dp,
             top = 0.dp,
             end = 0.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
-            NewActionGrid(
-                actions = buildList {
-                    if (!isGuest) {
-                        playlist.playEndpoint?.let { playEndpoint ->
-                            add(
-                                NewAction(
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.play),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(28.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    text = stringResource(R.string.play),
-                                    onClick = {
-                                        playerConnection.playQueue(YouTubeQueue(playEndpoint))
-                                        onDismiss()
-                                    }
-                                )
-                            )
-                        }
-                        playlist.shuffleEndpoint?.let { shuffleEndpoint ->
-                            add(
-                                NewAction(
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.shuffle),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(28.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    text = stringResource(R.string.shuffle),
-                                    onClick = {
-                                        playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
-                                        onDismiss()
-                                    }
-                                )
-                            )
-                        }
-                        playlist.radioEndpoint?.let { radioEndpoint ->
-                            add(
-                                NewAction(
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.radio),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(28.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    text = stringResource(R.string.start_radio),
-                                    onClick = {
-                                        playerConnection.playQueue(YouTubeQueue(radioEndpoint))
-                                        onDismiss()
-                                    }
-                                )
-                            )
-                        }
+            ExpressiveMenuHeaderCard(
+                artworkUrl = playlist.thumbnail,
+                title = playlist.title,
+                subtitle = playlistSubtitle,
+                placeholderIcon = R.drawable.queue_music,
+                trailingContent = if (playlist.id != "LM" && !playlist.isEditable) {
+                    {
+                        ExpressiveMenuHeaderActionButton(
+                            icon = if (isBookmarked) R.drawable.favorite else R.drawable.favorite_border,
+                            contentDescription = stringResource(if (isBookmarked) R.string.liked else R.string.like),
+                            active = isBookmarked,
+                            activeContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            activeContentColor = MaterialTheme.colorScheme.error,
+                            onClick = onToggleBookmark,
+                        )
                     }
-                },
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
+                } else null,
             )
         }
 
+        if (quickActions.isNotEmpty()) {
+            item { Spacer(modifier = Modifier.height(12.dp)) }
+            item {
+                ExpressiveQuickActionRow(actions = quickActions)
+            }
+        }
+
         item {
+            ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_playback))
             Material3MenuGroup(
                 expressive = true,
                 items = listOfNotNull(
@@ -488,55 +473,56 @@ fun YouTubePlaylistMenu(
                             showChoosePlaylistDialog = true
                         }
                     ),
-                    Material3MenuItemData(
-                        title = { 
-                            Text(
-                                text = if (isPinned) "Unpin from Speed dial" else "Pin to Speed dial" 
-                            ) 
-                        },
-                        icon = {
-                            Icon(
-                                painter = painterResource(if (isPinned) R.drawable.remove else R.drawable.add),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            coroutineScope.launch(Dispatchers.IO) {
-                                if (isPinned) {
-                                    database.speedDialDao.delete(playlist.id)
-                                } else {
-                                    database.speedDialDao.insert(SpeedDialItem.fromYTItem(playlist))
-                                }
-                            }
-                            onDismiss()
-                        }
-                    )
                 )
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
         item {
+            ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_library))
             Material3MenuGroup(
                 expressive = true,
                 items = buildList {
+                    add(
+                        Material3MenuItemData(
+                            title = {
+                                Text(
+                                    text = stringResource(
+                                        if (isPinned) R.string.unpin_from_speed_dial else R.string.pin_to_speed_dial
+                                    )
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(if (isPinned) R.drawable.remove else R.drawable.add),
+                                    contentDescription = null,
+                                )
+                            },
+                            isSelected = isPinned,
+                            onClick = {
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    if (isPinned) {
+                                        database.speedDialDao.delete(playlist.id)
+                                    } else {
+                                        database.speedDialDao.insert(SpeedDialItem.fromYTItem(playlist))
+                                    }
+                                }
+                                onDismiss()
+                            }
+                        )
+                    )
                     if (songs.isNotEmpty()) {
                         add(
                             when (downloadState) {
                                 Download.STATE_COMPLETED -> {
                                     Material3MenuItemData(
-                                        title = {
-                                            Text(
-                                                text = stringResource(R.string.remove_download)
-                                            )
-                                        },
+                                        title = { Text(text = stringResource(R.string.remove_download)) },
                                         icon = {
                                             Icon(
                                                 painter = painterResource(R.drawable.offline),
                                                 contentDescription = null
                                             )
                                         },
+                                        isSelected = true,
                                         onClick = {
                                             showRemoveDownloadDialog = true
                                         }
@@ -546,11 +532,9 @@ fun YouTubePlaylistMenu(
                                     Material3MenuItemData(
                                         title = { Text(text = stringResource(R.string.downloading)) },
                                         icon = {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
-                                                strokeWidth = 2.dp
-                                            )
+                                            ExpressiveDownloadProgressIcon()
                                         },
+                                        isSelected = true,
                                         onClick = {
                                             showRemoveDownloadDialog = true
                                         }

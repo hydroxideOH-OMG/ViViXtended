@@ -963,9 +963,14 @@ fun CommentSheet(
         ModalBottomSheet(
             onDismissRequest = { menuComment = null },
             sheetState = actionSheetState,
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            containerColor = MaterialTheme.colorScheme.surface
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    width = 36.dp,
+                    height = 4.dp,
+                )
+            },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(
                 modifier = Modifier
