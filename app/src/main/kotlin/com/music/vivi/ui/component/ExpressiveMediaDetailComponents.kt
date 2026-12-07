@@ -86,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -243,7 +244,7 @@ fun ExpressiveBleedHero(
         val steps = 16
         Array(steps + 1) { index ->
             val progress = index.toFloat() / steps.toFloat()
-            val yFraction = 0.42f + progress * 0.52f
+            val yFraction = 0.50f + progress * 0.46f
             yFraction to Color.Black.copy(alpha = smootherstep(progress))
         }
     }
@@ -251,11 +252,11 @@ fun ExpressiveBleedHero(
     val scrimBrush = remember(dissolveBaseColor, backgroundColor) {
         Brush.verticalGradient(
             0.00f to Color.Transparent,
-            0.34f to Color.Transparent,
-            0.52f to dissolveBaseColor.copy(alpha = 0.24f),
-            0.68f to dissolveBaseColor.copy(alpha = 0.56f),
-            0.82f to lerp(dissolveBaseColor, backgroundColor, 0.58f).copy(alpha = 0.88f),
-            0.93f to backgroundColor.copy(alpha = 0.97f),
+            0.42f to Color.Transparent,
+            0.58f to dissolveBaseColor.copy(alpha = 0.22f),
+            0.73f to dissolveBaseColor.copy(alpha = 0.56f),
+            0.86f to lerp(dissolveBaseColor, backgroundColor, 0.62f).copy(alpha = 0.89f),
+            0.95f to backgroundColor.copy(alpha = 0.98f),
             1.00f to backgroundColor,
         )
     }
@@ -275,93 +276,101 @@ fun ExpressiveBleedHero(
         } else {
             (maxWidth * 1.06f).coerceIn(372.dp, 470.dp)
         }
+        val contentTopFraction = if (isCompactLandscape) 0.62f else 0.68f
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = heroHeight),
         ) {
-            // Layer 1: Full-bleed edge-to-edge background artwork with draw-phase parallax
+            // Clipped full-bleed backdrop container prevents parallax/scale/blur from ever
+            // bleeding below heroHeight behind buttons or the About card while scrolling.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(heroHeight)
-                    .graphicsLayer {
-                        if (!reducedMotion && lazyListState.firstVisibleItemIndex == 0) {
-                            val scrollOffset = lazyListState.firstVisibleItemScrollOffset.toFloat()
-                            translationY = scrollOffset * 0.30f
-                            val zoom = 1f + (scrollOffset / 1800f).coerceIn(0f, 0.08f)
-                            scaleX = zoom
-                            scaleY = zoom
-                        }
-                    },
+                    .align(Alignment.TopCenter)
+                    .clipToBounds(),
             ) {
-                if (backgroundContent != null) {
-                    backgroundContent()
-                } else {
-                    BleedArtworkLayer(
-                        artworkUrls = artworkUrls,
-                        emptyPlaceholderIcon = emptyPlaceholderIcon,
-                    )
-                }
-
-                // Layer 2: Smootherstep progressive bottom blur (API 31+)
-                if (enableProgressiveBlur &&
-                    backgroundContent == null &&
-                    artworkUrls.isNotEmpty() &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                // Layer 1: Full-bleed edge-to-edge background artwork with draw-phase parallax
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (!reducedMotion && lazyListState.firstVisibleItemIndex == 0) {
+                                val scrollOffset = lazyListState.firstVisibleItemScrollOffset.toFloat()
+                                translationY = (scrollOffset * 0.28f).coerceAtMost(size.height * 0.45f)
+                                val zoom = 1f + (scrollOffset / 1800f).coerceIn(0f, 0.08f)
+                                scaleX = zoom
+                                scaleY = zoom
+                            }
+                        },
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(colorStops = blurMaskStops),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                            .blur(radius = 24.dp),
-                    ) {
+                    if (backgroundContent != null) {
+                        backgroundContent()
+                    } else {
                         BleedArtworkLayer(
                             artworkUrls = artworkUrls,
                             emptyPlaceholderIcon = emptyPlaceholderIcon,
                         )
                     }
+
+                    // Layer 2: Smootherstep progressive bottom blur (API 31+)
+                    if (enableProgressiveBlur &&
+                        backgroundContent == null &&
+                        artworkUrls.isNotEmpty() &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                }
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(colorStops = blurMaskStops),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                                .blur(radius = 24.dp),
+                        ) {
+                            BleedArtworkLayer(
+                                artworkUrls = artworkUrls,
+                                emptyPlaceholderIcon = emptyPlaceholderIcon,
+                            )
+                        }
+                    }
                 }
+
+                // Layer 3A: Top status-bar & floating top-bar legibility veil
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(128.dp)
+                        .align(Alignment.TopCenter)
+                        .background(topVeilBrush),
+                )
+
+                // Layer 3B: Artwork-tinted multi-stop bottom dissolve into background
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(scrimBrush),
+                )
             }
-
-            // Layer 3A: Top status-bar & floating top-bar legibility veil
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(128.dp)
-                    .align(Alignment.TopCenter)
-                    .background(topVeilBrush),
-            )
-
-            // Layer 3B: Artwork-tinted multi-stop bottom dissolve into background
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(heroHeight)
-                    .align(Alignment.TopCenter)
-                    .background(scrimBrush),
-            )
 
             // Optional floating overlay (e.g., LocalPlaylist UCrop cover edit pill)
             if (topOverlayContent != null) {
                 topOverlayContent()
             }
 
-            // Layer 4: Foreground hero content anchored cleanly over the dissolve
+            // Layer 4: Foreground hero content anchored cleanly over the lower dissolve
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = (heroHeight * 0.56f).coerceAtLeast(180.dp))
+                    .padding(top = (heroHeight * contentTopFraction).coerceAtLeast(210.dp))
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

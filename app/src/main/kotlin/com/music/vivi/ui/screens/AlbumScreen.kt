@@ -445,18 +445,6 @@ fun AlbumScreen(
                                         }
                                     }
                                 },
-                                onMoreClick = {
-                                    menuState.show {
-                                        AlbumMenu(
-                                            originalAlbum = Album(
-                                                albumWithSongs.album,
-                                                albumWithSongs.artists,
-                                            ),
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss,
-                                        )
-                                    }
-                                },
                             )
                         }
 
