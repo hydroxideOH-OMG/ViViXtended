@@ -1442,4 +1442,16 @@
     <string name="voice_search_no_match">Didn\'t catch that. Try again.</string>
     <string name="voice_search_permission_denied">Microphone permission is required for voice search</string>
     <string name="voice_search_not_available">Voice search is not available on this device</string>
+
+    <!-- Expressive Detail Screens -->
+    <string name="detail_clear_search">Clear search</string>
+    <string name="detail_toggle_local_songs">Toggle local library songs</string>
+    <string name="detail_playlist_badge">Playlist</string>
+    <string name="detail_liked_badge">Liked songs</string>
+    <string name="detail_downloaded_badge">Downloaded</string>
+    <string name="detail_top_badge">Top chart</string>
+    <string name="detail_cached_badge">Cached on device</string>
+    <string name="detail_lock_playlist">Lock playlist</string>
+    <string name="detail_unlock_playlist">Unlock playlist</string>
+    <string name="remove_download_album_confirm">Do you really want to remove all \"%s\" album songs from Downloads?</string>
 </resources>
