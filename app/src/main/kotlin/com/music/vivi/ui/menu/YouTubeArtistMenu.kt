@@ -6,50 +6,45 @@
 package com.music.vivi.ui.menu
 
 import android.content.Intent
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
 import com.music.innertube.models.ArtistItem
 import com.music.vivi.LocalDatabase
 import com.music.vivi.LocalListenTogetherManager
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
-import com.music.vivi.db.entities.SpeedDialItem
 import com.music.vivi.db.entities.ArtistEntity
+import com.music.vivi.db.entities.SpeedDialItem
 import com.music.vivi.playback.queues.YouTubeQueue
+import com.music.vivi.ui.component.ExpressiveMenuHeaderActionButton
+import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
+import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
+import com.music.vivi.ui.component.ExpressiveQuickAction
+import com.music.vivi.ui.component.ExpressiveQuickActionRow
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
-import com.music.vivi.ui.component.NewAction
-import com.music.vivi.ui.component.NewActionGrid
-import com.music.vivi.ui.component.YouTubeListItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 
 @OptIn(ExperimentalMaterial3Api::class)
-
 @Composable
 fun YouTubeArtistMenu(
     artist: ArtistItem,
@@ -63,44 +58,66 @@ fun YouTubeArtistMenu(
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
     val isPinned by database.speedDialDao.isPinned(artist.id).collectAsState(initial = false)
     val coroutineScope = rememberCoroutineScope()
+    val isSubscribed = libraryArtist?.artist?.bookmarkedAt != null
 
-    YouTubeListItem(
-        item = artist,
-        backgroundColor = Color.Transparent,
-        trailingContent = {},
-    )
-
-    HorizontalDivider()
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    val configuration = LocalConfiguration.current
-    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    val toggleSubscribe = {
+        database.query {
+            val currentArtist = libraryArtist
+            if (currentArtist != null) {
+                update(currentArtist.artist.toggleLike())
+            } else {
+                insert(
+                    ArtistEntity(
+                        id = artist.id,
+                        name = artist.title,
+                        channelId = artist.channelId,
+                        thumbnailUrl = artist.thumbnail,
+                    ).toggleLike()
+                )
+            }
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(
             start = 0.dp,
             top = 0.dp,
             end = 0.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
-            NewActionGrid(
+            ExpressiveMenuHeaderCard(
+                artworkUrl = artist.thumbnail,
+                title = artist.title,
+                subtitle = null,
+                artworkShape = CircleShape,
+                placeholderIcon = R.drawable.artist,
+                trailingContent = {
+                    ExpressiveMenuHeaderActionButton(
+                        icon = if (isSubscribed) R.drawable.subscribed else R.drawable.subscribe,
+                        contentDescription = stringResource(
+                            if (isSubscribed) R.string.subscribed else R.string.subscribe
+                        ),
+                        active = isSubscribed,
+                        onClick = toggleSubscribe,
+                    )
+                },
+            )
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+
+        item {
+            ExpressiveQuickActionRow(
                 actions = buildList {
                     if (!isGuest) {
                         artist.radioEndpoint?.let { watchEndpoint ->
                             add(
-                                NewAction(
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.radio),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(28.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    text = stringResource(R.string.start_an_radio),
+                                ExpressiveQuickAction(
+                                    icon = R.drawable.radio,
+                                    label = stringResource(R.string.start_an_radio),
+                                    highlighted = true,
                                     onClick = {
                                         playerConnection.playQueue(YouTubeQueue(watchEndpoint))
                                         onDismiss()
@@ -109,18 +126,13 @@ fun YouTubeArtistMenu(
                             )
                         }
                     }
-
                     add(
-                        NewAction(
-                            icon = {
-                                Icon(
-                                    painter = painterResource(if (isPinned) R.drawable.remove else R.drawable.add),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            text = if (isPinned) "Unpin" else "Pin",
+                        ExpressiveQuickAction(
+                            icon = if (isPinned) R.drawable.remove else R.drawable.add,
+                            label = stringResource(
+                                if (isPinned) R.string.unpin_from_speed_dial else R.string.pin_to_speed_dial
+                            ),
+                            highlighted = isPinned,
                             onClick = {
                                 coroutineScope.launch(Dispatchers.IO) {
                                     if (isPinned) {
@@ -133,18 +145,10 @@ fun YouTubeArtistMenu(
                             }
                         )
                     )
-
                     add(
-                        NewAction(
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.share),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            text = stringResource(R.string.share),
+                        ExpressiveQuickAction(
+                            icon = R.drawable.share,
+                            label = stringResource(R.string.share),
                             onClick = {
                                 val intent = Intent().apply {
                                     action = Intent.ACTION_SEND
@@ -156,49 +160,33 @@ fun YouTubeArtistMenu(
                             }
                         )
                     )
-                },
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
-                columns = if (isGuest) 1 else 3
+                }
             )
         }
 
         item {
+            ExpressiveMenuSectionLabel(text = stringResource(R.string.menu_section_library))
             Material3MenuGroup(
                 expressive = true,
                 items = listOf(
                     Material3MenuItemData(
                         title = {
-                            Text(text = if (libraryArtist?.artist?.bookmarkedAt != null) stringResource(R.string.subscribed) else stringResource(R.string.subscribe))
+                            Text(
+                                text = stringResource(
+                                    if (isSubscribed) R.string.subscribed else R.string.subscribe
+                                )
+                            )
                         },
                         icon = {
                             Icon(
                                 painter = painterResource(
-                                    if (libraryArtist?.artist?.bookmarkedAt != null) {
-                                        R.drawable.subscribed
-                                    } else {
-                                        R.drawable.subscribe
-                                    }
+                                    if (isSubscribed) R.drawable.subscribed else R.drawable.subscribe
                                 ),
                                 contentDescription = null,
                             )
                         },
-                        onClick = {
-                            database.query {
-                                val libraryArtist = libraryArtist
-                                if (libraryArtist != null) {
-                                    update(libraryArtist.artist.toggleLike())
-                                } else {
-                                    insert(
-                                        ArtistEntity(
-                                            id = artist.id,
-                                            name = artist.title,
-                                            channelId = artist.channelId,
-                                            thumbnailUrl = artist.thumbnail,
-                                        ).toggleLike()
-                                    )
-                                }
-                            }
-                        }
+                        isSelected = isSubscribed,
+                        onClick = toggleSubscribe,
                     )
                 )
             )

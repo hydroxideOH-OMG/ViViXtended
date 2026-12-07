@@ -86,6 +86,8 @@ import com.music.vivi.listentogether.ListenTogetherEvent
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.ui.component.BottomSheetState
+import com.music.vivi.ui.component.ExpressiveDownloadProgressIcon
+import com.music.vivi.ui.component.ExpressiveMenuHeaderActionButton
 import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
 import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
 import com.music.vivi.ui.component.ExpressiveQuickAction
@@ -94,6 +96,7 @@ import com.music.vivi.ui.component.ListDialog
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
 import com.music.vivi.ui.component.VolumeSlider
+import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.constants.EnableSaavnStreamingKey
 import com.music.vivi.constants.PlaybackPitchKey
 import com.music.vivi.constants.PlaybackTempoKey
@@ -232,15 +235,16 @@ fun PlayerMenu(
         ),
     ) {
         item {
+            val isLiked = librarySong?.song?.liked == true
             val headerShape = if (isQueueTrigger != true) {
                 RoundedCornerShape(
-                    topStart = 16.dp,
-                    topEnd = 16.dp,
-                    bottomStart = 4.dp,
-                    bottomEnd = 4.dp
+                    topStart = 20.dp,
+                    topEnd = 20.dp,
+                    bottomStart = 6.dp,
+                    bottomEnd = 6.dp
                 )
             } else {
-                RoundedCornerShape(16.dp)
+                RoundedCornerShape(20.dp)
             }
 
             ExpressiveMenuHeaderCard(
@@ -248,6 +252,18 @@ fun PlayerMenu(
                 title = mediaMetadata.title,
                 subtitle = subtitleText.ifBlank { null },
                 shape = headerShape,
+                trailingContent = {
+                    ExpressiveMenuHeaderActionButton(
+                        icon = if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
+                        contentDescription = stringResource(
+                            if (isLiked) R.string.liked else R.string.action_like
+                        ),
+                        active = isLiked,
+                        activeContainerColor = MaterialTheme.colorScheme.errorContainer,
+                        activeContentColor = MaterialTheme.colorScheme.error,
+                        onClick = { playerConnection.toggleLike() },
+                    )
+                }
             )
         }
 
@@ -256,12 +272,16 @@ fun PlayerMenu(
                 Spacer(modifier = Modifier.height(2.dp))
                 Surface(
                     shape = RoundedCornerShape(
-                        topStart = 4.dp,
-                        topEnd = 4.dp,
-                        bottomStart = 16.dp,
-                        bottomEnd = 16.dp
+                        topStart = 6.dp,
+                        topEnd = 6.dp,
+                        bottomStart = 20.dp,
+                        bottomEnd = 20.dp
                     ),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = if (LocalPureBlack.current) {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -412,10 +432,7 @@ fun PlayerMenu(
                                 Material3MenuItemData(
                                     title = { Text(text = stringResource(R.string.downloading)) },
                                     icon = {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp
-                                        )
+                                        ExpressiveDownloadProgressIcon()
                                     },
                                     isSelected = true,
                                     onClick = {

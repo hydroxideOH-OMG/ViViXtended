@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +107,7 @@ import com.music.vivi.utils.listItemShape
 import com.music.vivi.utils.rememberPreference
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LyricsMenu(
     lyricsProvider: () -> LyricsEntity?,
@@ -550,10 +551,37 @@ fun LyricsMenu(
         ),
     ) {
         item {
+            val providerName = currentLyricsEntity?.provider?.takeIf {
+                it.isNotBlank() && !it.equals("Unknown", ignoreCase = true)
+            }
             ExpressiveMenuHeaderCard(
                 artworkUrl = currentMetadata.thumbnailUrl,
                 title = currentMetadata.title,
                 subtitle = currentMetadata.artists.joinToString { it.name }.ifBlank { null },
+                badges = if (providerName != null || isLyricsSynced) {
+                    {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (providerName != null) {
+                                ExpressiveMenuBadge(
+                                    text = providerName,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                            if (isLyricsSynced) {
+                                ExpressiveMenuBadge(
+                                    text = stringResource(R.string.lyrics_synced_badge),
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    leadingIcon = R.drawable.sync,
+                                )
+                            }
+                        }
+                    }
+                } else null,
             )
         }
 

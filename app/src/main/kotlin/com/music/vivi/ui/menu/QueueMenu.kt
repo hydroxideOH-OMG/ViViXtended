@@ -71,13 +71,16 @@ import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.playback.queues.YouTubeQueue
 import com.music.vivi.ui.component.BottomSheetState
+import com.music.vivi.ui.component.ExpressiveDownloadProgressIcon
+import com.music.vivi.ui.component.ExpressiveMenuHeaderActionButton
+import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
+import com.music.vivi.ui.component.ExpressiveMenuSectionLabel
+import com.music.vivi.ui.component.ExpressiveQuickAction
+import com.music.vivi.ui.component.ExpressiveQuickActionRow
 import com.music.vivi.ui.component.ListDialog
 import com.music.vivi.ui.component.Material3MenuGroup
 import com.music.vivi.ui.component.Material3MenuItemData
-import com.music.vivi.ui.component.MediaMetadataListItem
-import com.music.vivi.ui.component.NewAction
-import com.music.vivi.ui.component.NewActionGrid
-import com.music.vivi.utils.listItemShape
+import com.music.vivi.utils.joinByBullet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -180,72 +183,65 @@ fun QueueMenu(
         }
     }
 
-    // Song header with like button
-    MediaMetadataListItem(
-        mediaMetadata = mediaMetadata,
-        shape = listItemShape(0, 2),
-        trailingContent = {
-            IconButton(
-                onClick = {
-                    coroutineScope.launch(Dispatchers.IO) {
-                        database.transaction {
-                            if (librarySong == null) {
-                                insert(mediaMetadata)
-                            }
-                        }
-                        val song = database.song(mediaMetadata.id).firstOrNull()
-                        song?.let {
-                            val s = it.song.toggleLike()
-                            database.query {
-                                update(s)
-                            }
-                            syncUtils.likeSong(s)
-                        }
-                    }
-                },
-            ) {
-                Icon(
-                    painter = painterResource(
-                        if (librarySong?.song?.liked == true) R.drawable.favorite
-                        else R.drawable.favorite_border
-                    ),
-                    tint = if (librarySong?.song?.liked == true) MaterialTheme.colorScheme.error
-                    else LocalContentColor.current,
-                    contentDescription = null,
-                )
-            }
-        },
-    )
-
-    HorizontalDivider()
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    val configuration = LocalConfiguration.current
-    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    val isLiked = librarySong?.song?.liked == true
+    val subtitleText = remember(mediaMetadata.artists, mediaMetadata.album) {
+        joinByBullet(
+            mediaMetadata.artists.joinToString { it.name }.ifBlank { null },
+            mediaMetadata.album?.title?.takeIf { it.isNotBlank() },
+        )
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(
             start = 0.dp,
-            top = 0.dp,
+            top = 4.dp,
             end = 0.dp,
-            bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+            bottom = 12.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
-        // Quick actions grid
         item {
-            NewActionGrid(
-                actions = listOf(
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.radio),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            ExpressiveMenuHeaderCard(
+                artworkUrl = mediaMetadata.thumbnailUrl,
+                title = mediaMetadata.title,
+                subtitle = subtitleText.ifBlank { null },
+                trailingContent = {
+                    ExpressiveMenuHeaderActionButton(
+                        icon = if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
+                        contentDescription = stringResource(
+                            if (isLiked) R.string.liked else R.string.action_like
+                        ),
+                        active = isLiked,
+                        activeContainerColor = MaterialTheme.colorScheme.errorContainer,
+                        activeContentColor = MaterialTheme.colorScheme.error,
+                        onClick = {
+                            coroutineScope.launch(Dispatchers.IO) {
+                                database.transaction {
+                                    if (librarySong == null) {
+                                        insert(mediaMetadata)
+                                    }
+                                }
+                                val song = database.song(mediaMetadata.id).firstOrNull()
+                                song?.let {
+                                    val s = it.song.toggleLike()
+                                    database.query {
+                                        update(s)
+                                    }
+                                    syncUtils.likeSong(s)
+                                }
+                            }
                         },
-                        text = stringResource(R.string.start_an_radio),
+                    )
+                },
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveQuickActionRow(
+                actions = listOf(
+                    ExpressiveQuickAction(
+                        icon = R.drawable.radio,
+                        label = stringResource(R.string.start_an_radio),
                         onClick = {
                             onDismiss()
                             playerConnection.playQueue(
@@ -253,28 +249,14 @@ fun QueueMenu(
                             )
                         }
                     ),
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.playlist_add),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.add_to_an_playlist),
+                    ExpressiveQuickAction(
+                        icon = R.drawable.playlist_add,
+                        label = stringResource(R.string.add_to_an_playlist),
                         onClick = { showChoosePlaylistDialog = true }
                     ),
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.share),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.share),
+                    ExpressiveQuickAction(
+                        icon = R.drawable.share,
+                        label = stringResource(R.string.share),
                         onClick = {
                             onDismiss()
                             val intent = Intent().apply {
@@ -288,12 +270,14 @@ fun QueueMenu(
                             context.startActivity(Intent.createChooser(intent, null))
                         }
                     )
-                ),
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
+                )
             )
         }
 
-        // Play next / Add to queue
+        item {
+            ExpressiveMenuSectionLabel(stringResource(R.string.menu_section_playback))
+        }
+
         item {
             Material3MenuGroup(
                 expressive = true,
@@ -338,9 +322,10 @@ fun QueueMenu(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item {
+            ExpressiveMenuSectionLabel(stringResource(R.string.menu_section_library))
+        }
 
-        // Download section
         item {
             Material3MenuGroup(
                 expressive = true,
@@ -355,9 +340,9 @@ fun QueueMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.offline),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
                                     )
                                 },
+                                isSelected = true,
                                 onClick = {
                                     DownloadService.sendRemoveDownload(
                                         context,
@@ -373,11 +358,9 @@ fun QueueMenu(
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.downloading)) },
                                 icon = {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.dp
-                                    )
+                                    ExpressiveDownloadProgressIcon()
                                 },
+                                isSelected = true,
                                 onClick = {
                                     DownloadService.sendRemoveDownload(
                                         context,
@@ -397,7 +380,6 @@ fun QueueMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.download),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
                                     )
                                 },
                                 onClick = {
@@ -424,9 +406,10 @@ fun QueueMenu(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item {
+            ExpressiveMenuSectionLabel(stringResource(R.string.menu_section_explore))
+        }
 
-        // Navigation section (Artist, Album)
         item {
             Material3MenuGroup(
                 expressive = true,
@@ -446,7 +429,13 @@ fun QueueMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.artist),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = {
@@ -476,7 +465,13 @@ fun QueueMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.album),
                                         contentDescription = null,
-                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = {
@@ -487,17 +482,6 @@ fun QueueMenu(
                             )
                         )
                     }
-                }
-            )
-        }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
-        // Details and refetch section
-        item {
-            Material3MenuGroup(
-                expressive = true,
-                items = buildList {
                     add(
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.refetch)) },
@@ -532,7 +516,13 @@ fun QueueMenu(
                                 Icon(
                                     painter = painterResource(R.drawable.info),
                                     contentDescription = null,
-                                    modifier = Modifier.size(24.dp)
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.navigate_next),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
                             onClick = {

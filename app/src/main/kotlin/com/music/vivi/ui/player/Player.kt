@@ -298,7 +298,6 @@ import com.music.vivi.ui.component.scaledThinSliderHeight
 import com.music.vivi.ui.component.scaledWavySliderStrokeWidth
 import com.music.vivi.ui.component.scaledWavySliderThumbRadius
 import com.music.vivi.ui.component.rememberBottomSheetState
-import com.music.vivi.ui.menu.OldPlayerMenu
 import com.music.vivi.ui.menu.PlayerMenu
 import com.music.vivi.ui.component.VolumeSlider
 import com.music.vivi.ui.screens.settings.DarkMode
@@ -2083,14 +2082,14 @@ fun BottomSheetPlayer(
                                     indication = null,
                                     onClick = {
                                         menuState.show {
-                                            OldPlayerMenu(
+                                            PlayerMenu(
                                                 mediaMetadata = mediaMetadata,
                                                 navController = navController,
                                                 playerBottomSheetState = state,
                                                 onShowDetailsDialog = {
                                                     mediaMetadata.id.let {
                                                         bottomSheetPageState.show {
-                                                           ShowMediaInfo(it)
+                                                            ShowMediaInfo(it)
                                                         }
                                                     }
                                                 },
@@ -3932,7 +3931,7 @@ fun BottomSheetPlayer(
                                                     onClick = {
                                                         if (showInlineQueue) {
                                                             menuState.show {
-                                                                OldPlayerMenu(
+                                                                PlayerMenu(
                                                                     mediaMetadata = metaForLyrics,
                                                                     navController = navController,
                                                                     playerBottomSheetState = state,
