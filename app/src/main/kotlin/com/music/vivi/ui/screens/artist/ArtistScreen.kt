@@ -9,19 +9,25 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,22 +43,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,21 +68,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
@@ -97,8 +95,10 @@ import com.music.vivi.LocalListenTogetherManager
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
-import com.music.vivi.constants.AppBarHeight
+import com.music.vivi.artistvideo.AppleMusicArtistBackgroundProvider
+import com.music.vivi.artistvideo.ArtistVideo
 import com.music.vivi.constants.HideExplicitKey
+import com.music.vivi.constants.ShowArtistBackgroundVideoKey
 import com.music.vivi.constants.ShowArtistDescriptionKey
 import com.music.vivi.constants.ShowArtistSubscriberCountKey
 import com.music.vivi.constants.ShowMonthlyListenersKey
@@ -108,9 +108,13 @@ import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.queues.ListQueue
 import com.music.vivi.playback.queues.YouTubeQueue
 import com.music.vivi.ui.component.AlbumGridItem
-import com.music.vivi.ui.component.ExpandableText
+import com.music.vivi.ui.component.ExpressiveAboutCard
+import com.music.vivi.ui.component.ExpressiveArtistActionRow
+import com.music.vivi.ui.component.ExpressiveBleedHero
+import com.music.vivi.ui.component.ExpressiveCollapsingTopBar
+import com.music.vivi.ui.component.ExpressiveMetadataChip
+import com.music.vivi.ui.component.ExpressiveTopBarActionButton
 import com.music.vivi.ui.component.HideOnScrollFAB
-import com.music.vivi.ui.component.IconButton
 import com.music.vivi.ui.component.LinkSegment
 import com.music.vivi.ui.component.LocalMenuState
 import com.music.vivi.ui.component.NavigationTitle
@@ -130,22 +134,22 @@ import com.music.vivi.ui.menu.YouTubeSongMenu
 import com.music.vivi.ui.utils.backToMain
 import com.music.vivi.ui.utils.fadingEdge
 import com.music.vivi.ui.utils.isScrollingUp
+import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
 import com.music.vivi.utils.listItemShape
 import com.music.vivi.utils.rememberPreference
 import com.music.vivi.viewmodels.ArtistViewModel
 import com.valentinilk.shimmer.shimmer
-import com.music.vivi.artistvideo.ArtistVideo
-import com.music.vivi.constants.ShowArtistBackgroundVideoKey
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import com.music.vivi.artistvideo.AppleMusicArtistBackgroundProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalFoundationApi::class,
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 fun ArtistScreen(
     navController: NavController,
@@ -166,8 +170,6 @@ fun ArtistScreen(
     val libraryArtist by viewModel.libraryArtist.collectAsState()
     val librarySongs by viewModel.librarySongs.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
-    val artistVideoUrl by viewModel.artistVideoUrl.collectAsState()
-    val artistVideoSong by viewModel.artistVideoSong.collectAsState()
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val showArtistDescription by rememberPreference(key = ShowArtistDescriptionKey, defaultValue = true)
     val showArtistSubscriberCount by rememberPreference(key = ShowArtistSubscriberCountKey, defaultValue = true)
@@ -177,116 +179,79 @@ fun ArtistScreen(
     val lazyListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLocal by rememberSaveable { mutableStateOf(false) }
-    val density = LocalDensity.current
+    val reducedMotion = rememberReducedMotion()
+    val motionScheme = MaterialTheme.motionScheme
 
-    // Calculate the offset value outside of the offset lambda
-    val systemBarsTopPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
-    val headerOffset = with(density) {
-        -(systemBarsTopPadding + AppBarHeight).roundToPx()
-    }
-
-    val transparentAppBar by remember {
+    val isScrolledPastHero by remember {
         derivedStateOf {
-            // Keep the top bar transparent (no title) until the entire header item
-            // (artist name + Subscribe/Radio/Shuffle buttons) has scrolled off screen.
-            // Only show the artist name in the top bar once the header item is no longer visible.
-            lazyListState.firstVisibleItemIndex == 0
+            lazyListState.firstVisibleItemIndex > 0
         }
     }
 
     LaunchedEffect(libraryArtist) {
-        // always show local page for local artists. Show local page remote artist when offline
+        // Always show local page for local artists. Show local page for remote artists when offline.
         showLocal = libraryArtist?.artist?.isLocal == true
     }
+
+    val artistTitle = artistPage?.artist?.title ?: libraryArtist?.artist?.name.orEmpty()
 
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            contentPadding = LocalPlayerAwareWindowInsets.current
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                .asPaddingValues(),
         ) {
             if (artistPage == null && !showLocal) {
                 item(key = "shimmer") {
-                    ShimmerHost (
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(x = 0, y = headerOffset)
-                            }
-                    ) {
-                        // Artist Image Placeholder
+                    ShimmerHost {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(with(density) {
-                                    (LocalResources.current.displayMetrics.heightPixels * 0.40f).toDp()
-                                }),
+                                .height(360.dp),
                         ) {
                             Spacer(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .shimmer()
                                     .background(MaterialTheme.colorScheme.onSurface)
-                                    .fadingEdge(
-                                        top = systemBarsTopPadding + AppBarHeight,
-                                        bottom = 200.dp,
-                                    ),
+                                    .fadingEdge(bottom = 180.dp),
                             )
                         }
-                        // Artist Name and Controls Section
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            // Artist Name Placeholder
                             TextPlaceholder(
                                 height = 36.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth(0.7f)
-                                    .padding(bottom = 16.dp)
+                                modifier = Modifier.fillMaxWidth(0.65f),
                             )
-
-                            // Buttons Row Placeholder
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                // Subscribe Button Placeholder
                                 ButtonPlaceholder(
                                     modifier = Modifier
-                                        .width(120.dp)
-                                        .height(52.dp)
+                                        .width(128.dp)
+                                        .height(50.dp),
                                 )
-
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                // Right side buttons
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    // Radio Button Placeholder
-                                    ButtonPlaceholder(
-                                        modifier = Modifier
-                                            .width(100.dp)
-                                            .height(52.dp)
-                                    )
-
-                                    // Shuffle Button Placeholder
-                                    Box(
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .shimmer()
-                                            .background(
-                                                MaterialTheme.colorScheme.onSurface,
-                                                RoundedCornerShape(26.dp)
-                                            )
-                                    )
-                                }
+                                ButtonPlaceholder(
+                                    modifier = Modifier
+                                        .width(104.dp)
+                                        .height(50.dp),
+                                )
+                                ButtonPlaceholder(
+                                    modifier = Modifier
+                                        .width(104.dp)
+                                        .height(50.dp),
+                                )
                             }
                         }
-                        // Songs List Placeholder
                         repeat(6) {
                             ListItemPlaceHolder()
                         }
@@ -296,345 +261,179 @@ fun ArtistScreen(
                 item(key = "header") {
                     val thumbnail = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
                     val artistName = artistPage?.artist?.title ?: libraryArtist?.artist?.name
+                    val heroArtworkUrl = remember(thumbnail) { thumbnail?.resize(1200, 1200) }
 
-                    var backgroundVideoUrl by remember { mutableStateOf<String?>(null) }
+                    var backgroundVideoUrl by remember(artistName) { mutableStateOf<String?>(null) }
                     LaunchedEffect(artistName, showArtistBackgroundVideo) {
                         if (artistName != null && showArtistBackgroundVideo) {
                             withContext(Dispatchers.IO) {
                                 backgroundVideoUrl = AppleMusicArtistBackgroundProvider.getByArtistName(artistName)
                             }
+                        } else {
+                            backgroundVideoUrl = null
                         }
                     }
 
-                    Box {
-                        // Artist Image with offset
-                        if (thumbnail != null || backgroundVideoUrl != null) {
-                            val screenHeight = LocalResources.current.displayMetrics.heightPixels
-                            val headerHeight = with(density) { (screenHeight * 0.40f).toDp() }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(headerHeight)
-                                    .offset {
-                                        IntOffset(x = 0, y = headerOffset)
-                                    }
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .fadingEdge(
-                                            bottom = 200.dp,
-                                        )
-                                ) {
-                                    if (thumbnail != null) {
-                                        AsyncImage(
-                                            model = thumbnail.resize(1200, 1200),
-                                            contentDescription = null,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                        )
-                                    }
-                                    if (backgroundVideoUrl != null && showArtistBackgroundVideo) {
+                    val hasVideoBackground = backgroundVideoUrl != null && showArtistBackgroundVideo
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ExpressiveBleedHero(
+                            lazyListState = lazyListState,
+                            artworkUrls = listOfNotNull(heroArtworkUrl),
+                            accentSeedUrl = heroArtworkUrl,
+                            emptyPlaceholderIcon = R.drawable.artist_screen,
+                            backgroundContent = if (hasVideoBackground) {
+                                {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        if (heroArtworkUrl != null) {
+                                            AsyncImage(
+                                                model = heroArtworkUrl,
+                                                contentDescription = null,
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop,
+                                            )
+                                        }
                                         ArtistVideo(
                                             videoUrl = backgroundVideoUrl!!,
                                             modifier = Modifier.fillMaxSize(),
-                                            onClick = null
+                                            onClick = null,
                                         )
                                     }
                                 }
-                            }
-                        }
-
-                        // Artist Name and Controls Section - positioned at bottom of image
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    top = if (thumbnail != null || backgroundVideoUrl != null) {
-                                        // Push content down to sit at the bottom edge of the video header
-                                        // headerHeight (40% screen height) minus overlap for text/controls
-                                        val screenHeight = LocalResources.current.displayMetrics.heightPixels
-                                        with(density) { (screenHeight * 0.40f - 160f).toDp() }
-                                    } else {
-                                        16.dp
-                                    }
-                                )
+                            } else {
+                                null
+                            },
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(bottom = 16.dp)
-                                ) {
-                                    // Artist Name
-                                    Text(
-                                        text = artistName ?: "Unknown",
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontSize = 32.sp,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                }
+                            Text(
+                                text = artistName ?: stringResource(R.string.unknown_artist),
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 34.sp,
+                                lineHeight = 38.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
 
+                            val subscribers = if (showArtistSubscriberCount) artistPage?.subscriberCountText else null
+                            val monthlyListeners = if (showMonthlyListeners) artistPage?.monthlyListenerCount else null
+
+                            if (!subscribers.isNullOrBlank() || !monthlyListeners.isNullOrBlank()) {
+                                Spacer(Modifier.height(12.dp))
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(bottom = 16.dp)
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    if (showArtistSubscriberCount) {
-                                        artistPage?.subscriberCountText?.let { subscribers ->
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.artist_screen),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "${subscribers.split(' ').firstOrNull() ?: ""} ${stringResource(R.string.subscribers)}",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (showMonthlyListeners) {
-                                        artistPage?.monthlyListenerCount?.let { monthlyListeners ->
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(MaterialTheme.colorScheme.tertiaryContainer)
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.graphic_eq),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "${monthlyListeners.split(' ').firstOrNull() ?: ""} ${stringResource(R.string.monthly_listeners)}",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (!showLocal && showArtistDescription && artistPage != null) {
-                                    val description = artistPage?.description
-                                    val descriptionRuns = artistPage?.descriptionRuns
-                                    
-                                    if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(bottom = 16.dp)
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.about_artist),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(bottom = 8.dp)
-                                            )
-                                            
-                                            ExpandableText(
-                                                text = description.orEmpty(),
-                                                runs = descriptionRuns?.map {
-                                                    LinkSegment(
-                                                        text = it.text,
-                                                        url = it.navigationEndpoint?.urlEndpoint?.url
-                                                    )
-                                                },
-                                                collapsedMaxLines = 3
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Buttons Row
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(
-                                        ButtonGroupDefaults.ConnectedSpaceBetween
-                                    )
-                                ) {
-                                    // Subscribe Button
-                                    ToggleButton(
-                                        checked = libraryArtist?.artist?.bookmarkedAt != null,
-                                        onCheckedChange = {
-                                            database.transaction {
-                                                val artist = libraryArtist?.artist
-                                                if (artist != null) {
-                                                    update(artist.toggleLike())
-                                                } else {
-                                                    artistPage?.artist?.let {
-                                                        insert(
-                                                            ArtistEntity(
-                                                                id = it.id,
-                                                                name = it.title,
-                                                                channelId = it.channelId,
-                                                                thumbnailUrl = it.thumbnail,
-                                                            ).toggleLike()
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(52.dp)
-                                            .semantics { role = Role.Button },
-                                        shapes = ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(
-                                                if (libraryArtist?.artist?.bookmarkedAt != null) {
-                                                    R.drawable.subscribed
-                                                } else {
-                                                    R.drawable.subscribe
-                                                }
-                                            ),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp),
-                                            tint = if (libraryArtist?.artist?.bookmarkedAt != null) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                LocalContentColor.current
-                                            }
-                                        )
-                                        Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                                        Text(
-                                            text = stringResource(
-                                                if (libraryArtist?.artist?.bookmarkedAt != null) {
-                                                    R.string.subscribed
-                                                } else {
-                                                    R.string.subscribe
-                                                }
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium
+                                    if (!subscribers.isNullOrBlank()) {
+                                        ExpressiveMetadataChip(
+                                            text = "${subscribers.split(' ').firstOrNull().orEmpty()} ${stringResource(R.string.subscribers)}".trim(),
+                                            iconRes = R.drawable.artist_screen,
+                                            badgeShape = MaterialShapes.Cookie9Sided.toShape(),
+                                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f),
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            badgeContainerColor = MaterialTheme.colorScheme.secondary,
+                                            badgeContentColor = MaterialTheme.colorScheme.onSecondary,
                                         )
                                     }
 
-                                    // Radio Button
-                                    if (!showLocal && !isGuest) {
-                                        artistPage?.artist?.radioEndpoint?.let { radioEndpoint ->
-                                            ToggleButton(
-                                                checked = false,
-                                                onCheckedChange = {
-                                                    playerConnection.playQueue(YouTubeQueue(radioEndpoint))
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(52.dp)
-                                                    .semantics { role = Role.Button },
-                                                shapes = ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.radio),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                                                Text(
-                                                    text = stringResource(R.string.radio),
-                                                    style = MaterialTheme.typography.labelMedium
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    // Shuffle Button
-                                    if (!showLocal && !isGuest) {
-                                        artistPage?.artist?.shuffleEndpoint?.let { shuffleEndpoint ->
-                                            ToggleButton(
-                                                checked = false,
-                                                onCheckedChange = {
-                                                    playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(52.dp)
-                                                    .semantics { role = Role.Button },
-                                                shapes = if (artistPage?.artist?.radioEndpoint != null) {
-                                                    ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                                } else {
-                                                    ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                                }
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.shuffle),
-                                                    contentDescription = stringResource(R.string.shuffle),
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                                                Text(
-                                                    text = stringResource(R.string.shuffle),
-                                                    style = MaterialTheme.typography.labelMedium
-                                                )
-                                            }
-                                        }
-                                    } else if (librarySongs.isNotEmpty() && !isGuest) {
-                                        ToggleButton(
-                                            checked = false,
-                                            onCheckedChange = {
-                                                val shuffledSongs = librarySongs.shuffled()
-                                                if (shuffledSongs.isNotEmpty()) {
-                                                    playerConnection.playQueue(
-                                                        ListQueue(
-                                                            title = libraryArtist?.artist?.name ?: "Unknown Artist",
-                                                            items = shuffledSongs.map { it.toMediaItem() }
-                                                        )
-                                                    )
-                                                }
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(52.dp)
-                                                .semantics { role = Role.Button },
-                                            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.shuffle),
-                                                contentDescription = stringResource(R.string.shuffle),
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                                            Text(
-                                                text = stringResource(R.string.shuffle),
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
-                                        }
+                                    if (!monthlyListeners.isNullOrBlank()) {
+                                        ExpressiveMetadataChip(
+                                            text = "${monthlyListeners.split(' ').firstOrNull().orEmpty()} ${stringResource(R.string.monthly_listeners)}".trim(),
+                                            iconRes = R.drawable.graphic_eq,
+                                            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.88f),
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            badgeContainerColor = MaterialTheme.colorScheme.tertiary,
+                                            badgeContentColor = MaterialTheme.colorScheme.onTertiary,
+                                        )
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Spacer(Modifier.height(18.dp))
+
+                            val radioClick: (() -> Unit)? = if (!showLocal && !isGuest) {
+                                artistPage?.artist?.radioEndpoint?.let { radioEndpoint ->
+                                    { playerConnection.playQueue(YouTubeQueue(radioEndpoint)) }
+                                }
+                            } else {
+                                null
+                            }
+
+                            val shuffleClick: (() -> Unit)? = when {
+                                !showLocal && !isGuest -> {
+                                    artistPage?.artist?.shuffleEndpoint?.let { shuffleEndpoint ->
+                                        { playerConnection.playQueue(YouTubeQueue(shuffleEndpoint)) }
+                                    }
+                                }
+
+                                librarySongs.isNotEmpty() && !isGuest -> {
+                                    {
+                                        val shuffledSongs = librarySongs.shuffled()
+                                        if (shuffledSongs.isNotEmpty()) {
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = libraryArtist?.artist?.name ?: "Unknown Artist",
+                                                    items = shuffledSongs.map { it.toMediaItem() },
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                else -> null
+                            }
+
+                            ExpressiveArtistActionRow(
+                                isSubscribed = libraryArtist?.artist?.bookmarkedAt != null,
+                                onSubscribeClick = {
+                                    database.transaction {
+                                        val artist = libraryArtist?.artist
+                                        if (artist != null) {
+                                            update(artist.toggleLike())
+                                        } else {
+                                            artistPage?.artist?.let {
+                                                insert(
+                                                    ArtistEntity(
+                                                        id = it.id,
+                                                        name = it.title,
+                                                        channelId = it.channelId,
+                                                        thumbnailUrl = it.thumbnail,
+                                                    ).toggleLike(),
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                onRadioClick = radioClick,
+                                onShuffleClick = shuffleClick,
+                            )
                         }
+
+                        if (!showLocal && showArtistDescription && artistPage != null) {
+                            val description = artistPage.description
+                            val descriptionRuns = artistPage.descriptionRuns
+                            if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
+                                ExpressiveAboutCard(
+                                    heading = stringResource(R.string.about_artist),
+                                    text = description.orEmpty(),
+                                    runs = descriptionRuns?.map {
+                                        LinkSegment(
+                                            text = it.text,
+                                            url = it.navigationEndpoint?.urlEndpoint?.url,
+                                        )
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
 
@@ -945,80 +744,85 @@ fun ArtistScreen(
         )
 
         if (canPlayAll) {
-             androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = isScrollingUp,
-                enter = androidx.compose.animation.slideInVertically { it * 2 },
-                exit = androidx.compose.animation.slideOutVertically { it * 2 },
+                enter = if (reducedMotion) {
+                    fadeIn(snap())
+                } else {
+                    slideInVertically(animationSpec = motionScheme.fastSpatialSpec()) { it * 2 } +
+                        fadeIn(motionScheme.fastEffectsSpec())
+                },
+                exit = if (reducedMotion) {
+                    fadeOut(snap())
+                } else {
+                    slideOutVertically(animationSpec = motionScheme.fastSpatialSpec()) { it * 2 } +
+                        fadeOut(motionScheme.fastEffectsSpec())
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(
                         LocalPlayerAwareWindowInsets.current
                             .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                     )
-                    // Add padding to position it above the other FAB (56dp height + 16dp padding + 8dp spacing)
-                    // If the other FAB is visible.
-                    .padding(bottom = if (showLocalFab) 64.dp else 0.dp)
+                    .padding(bottom = if (showLocalFab) 64.dp else 0.dp),
             ) {
                 val onPlayAllClick: () -> Unit = {
-                     if (showLocal) {
-                         if (librarySongs.isNotEmpty()) {
+                    if (showLocal) {
+                        if (librarySongs.isNotEmpty()) {
                             playerConnection.playQueue(
                                 ListQueue(
                                     title = libraryArtist?.artist?.name ?: "Unknown Artist",
-                                    items = librarySongs.map { it.toMediaItem() }
-                                )
+                                    items = librarySongs.map { it.toMediaItem() },
+                                ),
                             )
                         }
                     } else if (artistPage != null) {
                         val songSection = artistPage.sections.find { section ->
                             (section.items.firstOrNull() as? SongItem)?.album != null
                         }
-                        
+
                         val moreEndpoint = songSection?.moreEndpoint
                         if (moreEndpoint != null) {
-                            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            coroutineScope.launch(Dispatchers.IO) {
                                 val result = YouTube.artistItems(moreEndpoint).getOrNull()
-                                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                withContext(Dispatchers.Main) {
                                     if (result != null && result.items.isNotEmpty()) {
                                         val songs = result.items.filterIsInstance<SongItem>().map { it.toMediaItem() }
                                         playerConnection.playQueue(
                                             ListQueue(
                                                 title = artistPage.artist.title,
-                                                items = songs
-                                            )
+                                                items = songs,
+                                            ),
                                         )
                                     } else {
-                                        // Fallback to loaded items
                                         val songs = songSection.items.filterIsInstance<SongItem>().map { it.toMediaItem() }
                                         if (songs.isNotEmpty()) {
                                             playerConnection.playQueue(
                                                 ListQueue(
                                                     title = artistPage.artist.title,
-                                                    items = songs
-                                                )
+                                                    items = songs,
+                                                ),
                                             )
                                         }
                                     }
                                 }
                             }
-                            } else if (songSection != null) {
-                            // Use loaded items if no more endpoint
+                        } else if (songSection != null) {
                             val songs = songSection.items.filterIsInstance<SongItem>().map { it.toMediaItem() }
                             playerConnection.playQueue(
                                 ListQueue(
                                     title = artistPage.artist.title,
-                                    items = songs
-                                )
+                                    items = songs,
+                                ),
                             )
                         } else {
-                            // Fallback to shuffle endpoint (stripped) if no song section found
                             val shuffleEndpoint = artistPage.artist.shuffleEndpoint
                             if (shuffleEndpoint != null) {
                                 val endpoint = if (shuffleEndpoint.playlistId != null) {
                                     WatchEndpoint(
                                         playlistId = shuffleEndpoint.playlistId,
-                                        params = null, // Remove shuffle params to play in order
-                                        videoId = null // Ensure videoId is null to start from beginning of playlist
+                                        params = null,
+                                        videoId = null,
                                     )
                                 } else {
                                     shuffleEndpoint
@@ -1030,73 +834,69 @@ fun ArtistScreen(
                 }
 
                 if (showLocalFab) {
-                     androidx.compose.material3.SmallFloatingActionButton(
-                        modifier = Modifier.padding(16.dp).offset(x = (-4).dp), // Align center with standard FAB (56dp vs 48dp)
-                        onClick = onPlayAllClick
+                    SmallFloatingActionButton(
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .offset(x = (-4).dp)
+                            .testTag("artist_play_all_fab"),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onPlayAllClick,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.play),
-                            contentDescription = "Play All",
+                            contentDescription = stringResource(R.string.play_all),
                         )
                     }
                 } else {
-                    androidx.compose.material3.FloatingActionButton(
-                        modifier = Modifier.padding(16.dp),
-                        onClick = onPlayAllClick
+                    FloatingActionButton(
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .testTag("artist_play_all_fab"),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onPlayAllClick,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.play),
-                            contentDescription = "Play All",
-                            modifier = Modifier.size(32.dp)
+                            contentDescription = stringResource(R.string.play_all),
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                 }
             }
         }
 
-
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
+                .align(Alignment.BottomCenter),
+        )
+
+        ExpressiveCollapsingTopBar(
+            title = artistTitle,
+            isScrolledPastHero = isScrolledPastHero,
+            onBackClick = navController::navigateUp,
+            onBackLongClick = navController::backToMain,
+            scrollBehavior = scrollBehavior,
+            floatingActions = { isFloating ->
+                val shareLink = viewModel.artistPage?.artist?.shareLink
+                if (!shareLink.isNullOrBlank()) {
+                    ExpressiveTopBarActionButton(
+                        iconRes = R.drawable.link,
+                        contentDescription = stringResource(R.string.copy_link),
+                        isFloating = isFloating,
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = ClipData.newPlainText("Artist Link", shareLink)
+                            clipboard.setPrimaryClip(clip)
+                            Toast.makeText(context, R.string.link_copied, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.testTag("artist_copy_link_button"),
+                    )
+                }
+            },
         )
     }
-
-    TopAppBar(
-        title = { if (!transparentAppBar) Text(artistPage?.artist?.title.orEmpty()) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        },
-        actions = {
-            IconButton(
-                onClick = {
-                    viewModel.artistPage?.artist?.shareLink?.let { link ->
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = ClipData.newPlainText("Artist Link", link)
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, R.string.link_copied, Toast.LENGTH_SHORT).show()
-                    }
-                },
-            ) {
-                Icon(
-                    painterResource(R.drawable.link),
-                    contentDescription = null,
-                )
-            }
-        },
-        colors = if (transparentAppBar) {
-            TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-        } else {
-            TopAppBarDefaults.topAppBarColors()
-        }
-    )
 }
