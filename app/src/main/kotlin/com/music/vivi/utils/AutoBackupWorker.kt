@@ -10,13 +10,14 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.music.vivi.constants.AutoBackupEnabledKey
 import com.music.vivi.constants.AutoBackupWeeklyKey
+import com.music.vivi.constants.ViViXDefaults
 
 class AutoBackupWorker(private val context: Context, workerParams: WorkerParameters) :
     CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
-        val autoBackupEnabled = context.dataStore[AutoBackupEnabledKey] ?: true
-        val weeklyBackupEnabled = context.dataStore[AutoBackupWeeklyKey] ?: false
+        val autoBackupEnabled = context.dataStore[AutoBackupEnabledKey] ?: ViViXDefaults.AUTO_BACKUP_ENABLED
+        val weeklyBackupEnabled = context.dataStore[AutoBackupWeeklyKey] ?: ViViXDefaults.AUTO_BACKUP_WEEKLY
 
         if (!autoBackupEnabled || !weeklyBackupEnabled) {
             return Result.success()

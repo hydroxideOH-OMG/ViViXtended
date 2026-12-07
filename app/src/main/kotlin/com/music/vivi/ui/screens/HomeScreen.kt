@@ -17,7 +17,8 @@ import androidx.compose.animation.AnimatedVisibility
 import com.music.vivi.github.news.ui.HomeAnnouncementBottomSheet
 import com.music.vivi.github.news.ui.HomeAnnouncementCard
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
-import com.music.vivi.ui.theme.OutfitFontFamily
+import com.music.vivi.constants.AppFont
+import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -877,7 +878,7 @@ fun HomeScreen(
                                     text = "${WrappedConstants.YEAR} WRAPPED",
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = OutfitFontFamily,
+                                    fontFamily = rememberDownloadedOrDefaultFont(AppFont.OUTFIT),
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     modifier = Modifier.weight(1f)

@@ -6,6 +6,7 @@
 package com.music.vivi
 
 import com.music.vivi.constants.AppRepository
+import com.music.vivi.constants.ViViXDefaults
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -538,14 +539,14 @@ class MainActivity : ComponentActivity() {
             setSystemBarAppearance(useDarkTheme)
         }
 
-        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
+        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = ViViXDefaults.PURE_BLACK)
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
             pureBlackEnabled && useDarkTheme
         }
 
         val (selectedThemeColorInt) = rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
         val selectedThemeColor = Color(selectedThemeColorInt)
-        val paletteStyle by rememberEnumPreference(ThemePaletteStyleKey, defaultValue = AppPaletteStyle.TONAL_SPOT)
+        val paletteStyle by rememberEnumPreference(ThemePaletteStyleKey, defaultValue = ViViXDefaults.THEME_PALETTE_STYLE)
 
         var themeColor by rememberSaveable(stateSaver = ColorSaver) {
             mutableStateOf(selectedThemeColor)
@@ -754,7 +755,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
-                val (floatingNav) = rememberPreference(FloatingNavBarKey, defaultValue = false)
+                val (floatingNav) = rememberPreference(FloatingNavBarKey, defaultValue = ViViXDefaults.FLOATING_NAV_BAR)
                 val (frostedNavBar) = rememberPreference(FrostedBarsKey, defaultValue = true)
                 val (frostedMiniPlayer) = rememberPreference(FrostedMiniPlayerKey, defaultValue = false)
                 val (useNewMiniPlayerDesign) = rememberPreference(UseNewMiniPlayerDesignKey, defaultValue = true)

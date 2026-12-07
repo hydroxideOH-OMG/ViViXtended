@@ -40,6 +40,7 @@ import com.music.vivi.BuildConfig
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.R
 import com.music.vivi.constants.AudioNormalizationKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.AudioOffload
 import com.music.vivi.constants.AudioTrackPlaybackParamsKey
 import com.music.vivi.constants.AudioQuality
@@ -99,19 +100,19 @@ fun PlayerSettings(
 ) {
     val (audioQuality, onAudioQualityChange) = rememberEnumPreference(
         AudioQualityKey,
-        defaultValue = AudioQuality.AUTO
+        defaultValue = ViViXDefaults.AUDIO_QUALITY
     )
     val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(
         CrossfadeEnabledKey,
-        defaultValue = false
+        defaultValue = ViViXDefaults.CROSSFADE_ENABLED
     )
     val (crossfadeDuration, onCrossfadeDurationChange) = rememberPreference(
         CrossfadeDurationKey,
-        defaultValue = 6f
+        defaultValue = ViViXDefaults.CROSSFADE_DURATION
     )
     val (crossfadeCurve, onCrossfadeCurveChange) = rememberEnumPreference(
         CrossfadeCurveKey,
-        defaultValue = CrossfadeCurve.EASE_OUT_QUAD
+        defaultValue = ViViXDefaults.CROSSFADE_CURVE
     )
     val (crossfadeGapless, onCrossfadeGaplessChange) = rememberPreference(
         CrossfadeGaplessKey,
@@ -212,7 +213,7 @@ fun PlayerSettings(
     )
     val (historyDuration, onHistoryDurationChange) = rememberPreference(
         HistoryDuration,
-        defaultValue = 30f
+        defaultValue = ViViXDefaults.HISTORY_DURATION
     )
     val (saavnEnabled, _) = rememberPreference(
         EnableSaavnStreamingKey,

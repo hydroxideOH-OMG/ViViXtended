@@ -82,6 +82,7 @@ import com.music.vivi.ui.component.Material3MenuItemData
 import com.music.vivi.ui.component.TextFieldDialog
 import com.music.vivi.viewmodels.LyricsMenuViewModel
 import com.music.vivi.constants.OpenRouterApiKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.DeeplApiKey
 import com.music.vivi.constants.AiProviderKey
 import com.music.vivi.constants.AiTranscriptionActiveSongIdKey
@@ -432,7 +433,7 @@ fun LyricsMenu(
     }
 
     var showRomanization by rememberSaveable { mutableStateOf(false) }
-    val (romanizeLyrics, onRomanizeLyricsChange) = rememberPreference(LyricsRomanizeKey, defaultValue = true)
+    val (romanizeLyrics, onRomanizeLyricsChange) = rememberPreference(LyricsRomanizeKey, defaultValue = ViViXDefaults.LYRICS_ROMANIZE)
 
     var lyricsOffset by rememberSaveable { mutableIntStateOf(songProvider()?.lyricsOffset ?: 0) }
 

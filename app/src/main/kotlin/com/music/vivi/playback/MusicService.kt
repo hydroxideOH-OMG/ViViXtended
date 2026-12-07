@@ -92,6 +92,7 @@ import com.music.lastfm.models.PendingFavorite
 import com.music.vivi.MainActivity
 import com.music.vivi.R
 import com.music.vivi.constants.AudioNormalizationKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.AudioOffload
 import com.music.vivi.constants.AudioTrackPlaybackParamsKey
 import com.music.vivi.constants.PlaybackPitchKey
@@ -300,11 +301,11 @@ class MusicService :
         private set//improvement
     val preferredDeviceIdFlow = MutableStateFlow<Int?>(null)
 
-    private var crossfadeEnabled = false
-    private var crossfadeDuration = 6000f
+    private var crossfadeEnabled = ViViXDefaults.CROSSFADE_ENABLED
+    private var crossfadeDuration = ViViXDefaults.CROSSFADE_DURATION * 1000f
     private var crossfadeGapless = true
     private var crossfadeManualSkipEnabled = false
-    private var crossfadeCurve = CrossfadeCurve.EASE_OUT_QUAD
+    private var crossfadeCurve = ViViXDefaults.CROSSFADE_CURVE
     private var crossfadeTriggerJob: Job? = null
 
     /** Holds the combined crossfade-related settings emitted from DataStore. */
@@ -750,9 +751,9 @@ class MusicService :
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
 
-        audioQuality = dataStore.get(AudioQualityKey).toEnum(com.music.vivi.constants.AudioQuality.AUTO)
+        audioQuality = dataStore.get(AudioQualityKey).toEnum(ViViXDefaults.AUDIO_QUALITY)
         ipVersion = dataStore.get(IpVersionKey).toEnum(IpVersion.AUTO)
-        audioNormalizationEnabled = dataStore.get(AudioNormalizationKey, true)
+        audioNormalizationEnabled = dataStore.get(AudioNormalizationKey, ViViXDefaults.AUDIO_NORMALIZATION)
         playerVolume = MutableStateFlow(dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, 1f))
         applyPrimaryVolume()
 
@@ -1080,7 +1081,7 @@ class MusicService :
 
         combine(
             dataStore.data.map { it[AudioOffload] ?: false },
-            dataStore.data.map { it[CrossfadeEnabledKey] ?: false }
+            dataStore.data.map { it[CrossfadeEnabledKey] ?: ViViXDefaults.CROSSFADE_ENABLED }
         ) { offloadPref, crossfadeEnabled ->
              // Force disable offload if crossfade is enabled to prevent volume ramp issues
              if (crossfadeEnabled) false else offloadPref
@@ -1239,11 +1240,11 @@ class MusicService :
         combine(
             dataStore.data.map { prefs ->
                 CrossfadeSettings(
-                    enabled = prefs[CrossfadeEnabledKey] ?: false,
-                    durationSeconds = prefs[CrossfadeDurationKey] ?: 6f,
+                    enabled = prefs[CrossfadeEnabledKey] ?: ViViXDefaults.CROSSFADE_ENABLED,
+                    durationSeconds = prefs[CrossfadeDurationKey] ?: ViViXDefaults.CROSSFADE_DURATION,
                     gapless = prefs[CrossfadeGaplessKey] ?: true,
                     manualSkip = prefs[CrossfadeManualSkipKey] ?: false,
-                    curve = prefs[CrossfadeCurveKey].toEnum(CrossfadeCurve.EASE_OUT_QUAD),
+                    curve = prefs[CrossfadeCurveKey].toEnum(ViViXDefaults.CROSSFADE_CURVE),
                 )
             },
             listenTogetherManager.roomState
@@ -1420,7 +1421,7 @@ class MusicService :
                 runBlocking {
                     volume = if (isMuted.value) 0f else dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, 1f)
                     val offload = dataStore.get(AudioOffload, false)
-                    val crossfade = dataStore.get(CrossfadeEnabledKey, false)
+                    val crossfade = dataStore.get(CrossfadeEnabledKey, ViViXDefaults.CROSSFADE_ENABLED)
                     setOffloadEnabled(if (crossfade) false else offload)
                     skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
                     val tempo = dataStore.get(PlaybackTempoKey, 1.0f)
@@ -4003,7 +4004,7 @@ class MusicService :
         playbackStats: PlaybackStats,
     ) {
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
-        val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: 30000f
+        val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: (ViViXDefaults.HISTORY_DURATION * 1000f)
 
         if (playbackStats.totalPlayTimeMs >= historyDurationMs &&
             !dataStore.get(PauseListenHistoryKey, false)

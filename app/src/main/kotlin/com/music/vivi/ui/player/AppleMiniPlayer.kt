@@ -76,7 +76,7 @@ fun AppleMiniPlayer(
     val playerConnection = LocalPlayerConnection.current ?: return
     
     // Theme settings
-    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
+    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = ViViXDefaults.PURE_BLACK_MINI_PLAYER)
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, defaultValue = false)
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
@@ -84,7 +84,7 @@ fun AppleMiniPlayer(
         if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
     }
     
-    val miniPlayerBackground by rememberEnumPreference(MiniPlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.DEFAULT)
+    val miniPlayerBackground by rememberEnumPreference(MiniPlayerBackgroundStyleKey, defaultValue = ViViXDefaults.MINI_PLAYER_BACKGROUND_STYLE)
     val frostedMiniPlayer by rememberPreference(FrostedMiniPlayerKey, defaultValue = false)
     val hazeState = LocalNavHazeState.current
     val isFrosted = frostedMiniPlayer && hazeState != null

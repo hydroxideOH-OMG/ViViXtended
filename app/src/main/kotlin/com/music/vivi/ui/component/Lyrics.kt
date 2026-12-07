@@ -194,6 +194,7 @@ import com.music.vivi.LocalListenTogetherManager
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
 import com.music.vivi.constants.DarkModeKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.LyricsAnimationStyle
 import com.music.vivi.constants.LyricsAnimationStyleKey
 import com.music.vivi.constants.LyricsBoldKey
@@ -325,9 +326,9 @@ fun Lyrics(
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
 
     val lyricsTextPosition by rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
-    val lyricsBold by rememberPreference(LyricsBoldKey, true)
-    val lyricsPieGlow by rememberPreference(LyricsPieGlowKey, true)
-    val useAccentLyricsColor by rememberPreference(LyricsAccentColorKey, false)
+    val lyricsBold by rememberPreference(LyricsBoldKey, ViViXDefaults.LYRICS_BOLD)
+    val lyricsPieGlow by rememberPreference(LyricsPieGlowKey, ViViXDefaults.LYRICS_PIE_GLOW)
+    val useAccentLyricsColor by rememberPreference(LyricsAccentColorKey, ViViXDefaults.LYRICS_ACCENT_COLOR)
     val changeLyrics by rememberPreference(LyricsClickKey, true)
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
@@ -340,16 +341,16 @@ fun Lyrics(
     val romanizeKyrgyzLyrics by rememberPreference(LyricsRomanizeKyrgyzKey, true)
     val romanizeMacedonianLyrics by rememberPreference(LyricsRomanizeMacedonianKey, true)
     val romanizeCyrillicByLine by rememberPreference(LyricsRomanizeCyrillicByLineKey, false)
-    val romanizeAllLyrics by rememberPreference(LyricsRomanizeAllKey, false)
+    val romanizeAllLyrics by rememberPreference(LyricsRomanizeAllKey, ViViXDefaults.LYRICS_ROMANIZE_ALL)
     val romanizeAsMain by rememberPreference(LyricsRomanizeAsMainKey, false)
-    val romanizeLyrics by rememberPreference(LyricsRomanizeKey, true)
+    val romanizeLyrics by rememberPreference(LyricsRomanizeKey, ViViXDefaults.LYRICS_ROMANIZE)
     val romanizeChineseLyrics by rememberPreference(LyricsRomanizeChineseKey, true)
     val romanizeHindiLyrics by rememberPreference(LyricsRomanizeHindiKey, true)
     val romanizePunjabiLyrics by rememberPreference(LyricsRomanizePunjabiKey, true)
     val romanizeMalayalamLyrics by rememberPreference(LyricsRomanizeMalayalamKey, true)
     val romanizeArabicLyrics by rememberPreference(LyricsRomanizeArabicKey, true)
     val romanizeUrduLyrics by rememberPreference(LyricsRomanizeUrduKey, true)
-    val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.VIVIMUSIC_1)
+    val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, ViViXDefaults.LYRICS_ANIMATION_STYLE)
     val pieStyleSpec = remember(lyricsAnimationStyle) { pieStyleSpecFor(lyricsAnimationStyle) }
     val lyricsTextSize = 24f
     val lyricsLineSpacing = 1.3f
@@ -396,7 +397,7 @@ fun Lyrics(
 
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
-        defaultValue = PlayerBackgroundStyle.LIVE_MESH
+        defaultValue = ViViXDefaults.PLAYER_BACKGROUND_STYLE
     )
     val (useNewPlayerDesign) = rememberPreference(UseNewPlayerDesignKey, defaultValue = false)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE

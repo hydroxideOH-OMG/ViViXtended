@@ -21,6 +21,7 @@ import com.music.innertube.pages.SearchSummaryPage
 import com.music.vivi.constants.HideExplicitKey
 import com.music.vivi.constants.HideVideoSongsKey
 import com.music.vivi.constants.HideYoutubeShortsKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.models.ItemsPage
 import com.music.vivi.utils.dataStore
 import com.music.vivi.utils.get
@@ -60,7 +61,7 @@ constructor(
                             .onSuccess {
                                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-                                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, ViViXDefaults.HIDE_YOUTUBE_SHORTS)
                                 summaryPage =
                                     it.filterExplicit(
                                         hideExplicit,
@@ -76,7 +77,7 @@ constructor(
                             .onSuccess { result ->
                                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-                                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, ViViXDefaults.HIDE_YOUTUBE_SHORTS)
                                 viewStateMap[filter.value] =
                                     ItemsPage(
                                         result.items
@@ -108,7 +109,7 @@ constructor(
                     YouTube.searchContinuation(continuation).getOrNull() ?: return@launch
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, ViViXDefaults.HIDE_YOUTUBE_SHORTS)
                 val newItems = searchResult.items
                     .filterExplicit(hideExplicit)
                     .filterVideoSongs(hideVideoSongs)

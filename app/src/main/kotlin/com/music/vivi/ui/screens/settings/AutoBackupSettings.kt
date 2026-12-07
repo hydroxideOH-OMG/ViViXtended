@@ -52,6 +52,7 @@ import androidx.navigation.NavController
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.R
 import com.music.vivi.constants.AutoBackupEnabledKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.AutoBackupWeeklyKey
 import com.music.vivi.constants.AutoBackupBeforeUpdateKey
 import com.music.vivi.ui.component.ExpressiveSettingGroup
@@ -77,11 +78,11 @@ fun AutoBackupSettings(
 
     val (autoBackupEnabled, onAutoBackupEnabledChange) = rememberPreference(
         AutoBackupEnabledKey,
-        defaultValue = true
+        defaultValue = ViViXDefaults.AUTO_BACKUP_ENABLED
     )
     val (autoBackupWeekly, onAutoBackupWeeklyChange) = rememberPreference(
         AutoBackupWeeklyKey,
-        defaultValue = false
+        defaultValue = ViViXDefaults.AUTO_BACKUP_WEEKLY
     )
     val (autoBackupBeforeUpdate, onAutoBackupBeforeUpdateChange) = rememberPreference(
         AutoBackupBeforeUpdateKey,

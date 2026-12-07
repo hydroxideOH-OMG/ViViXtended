@@ -49,7 +49,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.music.vivi.R
 import com.music.vivi.db.entities.SongWithStats
-import com.music.vivi.ui.theme.OutfitFontFamily
+import com.music.vivi.constants.AppFont
+import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 
 @Composable
 fun WrappedTopSongScreen(topSong: SongWithStats?, isVisible: Boolean) {
@@ -61,6 +62,7 @@ fun WrappedTopSongScreen(topSong: SongWithStats?, isVisible: Boolean) {
     }
 
     val cookie9 = MaterialShapes.Cookie9Sided.toShape()
+    val wrappedFont = rememberDownloadedOrDefaultFont(AppFont.OUTFIT)
 
     Column(
         modifier = Modifier
@@ -76,7 +78,7 @@ fun WrappedTopSongScreen(topSong: SongWithStats?, isVisible: Boolean) {
             Text(
                 text = stringResource(id = R.string.wrapped_top_song_title),
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = wrappedFont,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White.copy(alpha = 0.85f),
                     textAlign = TextAlign.Center
@@ -111,7 +113,7 @@ fun WrappedTopSongScreen(topSong: SongWithStats?, isVisible: Boolean) {
                 ) {
                     Text(
                         text = "#1",
-                        fontFamily = OutfitFontFamily,
+                        fontFamily = wrappedFont,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp,
                         color = Color(0xFF090D16)
@@ -137,7 +139,7 @@ fun WrappedTopSongScreen(topSong: SongWithStats?, isVisible: Boolean) {
                 ) {
                     Text(
                         text = topSong?.title ?: stringResource(id = R.string.wrapped_no_data),
-                        fontFamily = OutfitFontFamily,
+                        fontFamily = wrappedFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 26.sp,
                         lineHeight = 30.sp,

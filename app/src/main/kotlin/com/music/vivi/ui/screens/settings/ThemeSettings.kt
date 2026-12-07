@@ -93,6 +93,7 @@ import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import com.music.vivi.R
 import com.music.vivi.constants.AppPaletteStyle
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.DynamicThemeKey
 import com.music.vivi.constants.PureBlackKey
@@ -142,10 +143,10 @@ fun ThemeSettings(
     navController: NavController,
 ) {
     val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
-    val (pureBlack, onPureBlackChangeRaw) = rememberPreference(PureBlackKey, defaultValue = false)
+    val (pureBlack, onPureBlackChangeRaw) = rememberPreference(PureBlackKey, defaultValue = ViViXDefaults.PURE_BLACK)
     val (_, onPureBlackMiniPlayerChange) = rememberPreference(
         PureBlackMiniPlayerKey,
-        defaultValue = false
+        defaultValue = ViViXDefaults.PURE_BLACK_MINI_PLAYER
     )
 
     val onPureBlackChange: (Boolean) -> Unit = { enabled ->
@@ -158,7 +159,7 @@ fun ThemeSettings(
     )
     val (paletteStyle, onPaletteStyleChange) = rememberEnumPreference(
         ThemePaletteStyleKey,
-        defaultValue = AppPaletteStyle.TONAL_SPOT
+        defaultValue = ViViXDefaults.THEME_PALETTE_STYLE
     )
     val (_, onDynamicThemeChange) = rememberPreference(DynamicThemeKey, defaultValue = true)
 

@@ -34,6 +34,7 @@ import com.music.vivi.constants.*
 import com.music.vivi.di.ApplicationScope
 import com.music.vivi.extensions.toEnum
 import com.music.vivi.extensions.toInetSocketAddress
+import com.music.vivi.utils.AutoBackupHelper
 import com.music.vivi.utils.CrashHandler
 import com.music.vivi.utils.InnerTubeXPlayer
 import com.music.vivi.utils.cipher.CipherDeobfuscator
@@ -175,6 +176,11 @@ Configuration.Provider {
         YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true
         YouTube.ipVersion = settings[IpVersionKey]?.toEnum(defaultValue = IpVersion.IPV4) ?: IpVersion.IPV4
         isDataSaverEnabled = settings[DataSaverKey] ?: false
+        AutoBackupHelper.updateWeeklyBackupWork(
+            this@App,
+            (settings[AutoBackupEnabledKey] ?: ViViXDefaults.AUTO_BACKUP_ENABLED) &&
+                (settings[AutoBackupWeeklyKey] ?: ViViXDefaults.AUTO_BACKUP_WEEKLY)
+        )
 
         val channel = NotificationChannel(
             "updates",

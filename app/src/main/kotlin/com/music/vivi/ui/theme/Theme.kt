@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import com.music.vivi.constants.AppFont
 import com.music.vivi.constants.AppPaletteStyle
 import com.music.vivi.constants.SelectedFontKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.utils.rememberPreference
 
 val DefaultThemeColor = Color(0xFFED5564)
@@ -55,11 +56,11 @@ fun vivimusicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     pureBlack: Boolean = false,
     themeColor: Color = DefaultThemeColor,
-    paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT,
+    paletteStyle: AppPaletteStyle = ViViXDefaults.THEME_PALETTE_STYLE,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val selectedFontValue by rememberPreference(SelectedFontKey, AppFont.POPPINS.value)
+    val selectedFontValue by rememberPreference(SelectedFontKey, ViViXDefaults.DEFAULT_FONT.value)
     val brandFont = rememberSelectedBrandFont(selectedFontValue)
 
     val typography = remember(brandFont) {

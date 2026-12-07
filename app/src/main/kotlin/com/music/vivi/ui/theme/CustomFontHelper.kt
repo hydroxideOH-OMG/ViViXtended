@@ -6,8 +6,10 @@
 package com.music.vivi.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -434,16 +436,37 @@ fun rememberCustomFontExtraWeightPaths(): Map<Int, String> {
 }
 
 @Composable
+fun rememberDownloadedOrDefaultFont(
+    font: AppFont,
+    fallback: FontFamily = GoogleSansFlexFontFamily,
+): FontFamily {
+    val context = LocalContext.current
+    val downloadRevision by DownloadableFontManager.revision.collectAsState()
+    return remember(context, font, downloadRevision, fallback) {
+        DownloadableFontManager.loadDownloadedFontFamily(context, font, fallback)
+    }
+}
+
+@Composable
 fun rememberSelectedBrandFont(selectedFontValue: String): FontFamily {
+    val context = LocalContext.current
     val primaryPath by rememberPreference(CustomFontPathKey, "")
     val extraWeightPaths = rememberCustomFontExtraWeightPaths()
-    return remember(selectedFontValue, primaryPath, extraWeightPaths) {
+    val downloadRevision by DownloadableFontManager.revision.collectAsState()
+    return remember(context, selectedFontValue, primaryPath, extraWeightPaths, downloadRevision) {
         when (AppFont.fromValue(selectedFontValue)) {
-            AppFont.POPPINS -> PoppinsFontFamily
+            AppFont.GOOGLE_SANS_FLEX -> GoogleSansFlexFontFamily
             AppFont.SYSTEM -> FontFamily.Default
-            AppFont.OUTFIT -> OutfitFontFamily
-            AppFont.PLUS_JAKARTA_SANS -> PlusJakartaSansFontFamily
-            AppFont.CUSTOM -> loadCustomFontFamily(primaryPath, extraWeightPaths)
+            AppFont.POPPINS -> DownloadableFontManager.loadDownloadedFontFamily(context, AppFont.POPPINS)
+            AppFont.OUTFIT -> DownloadableFontManager.loadDownloadedFontFamily(context, AppFont.OUTFIT)
+            AppFont.PLUS_JAKARTA_SANS -> DownloadableFontManager.loadDownloadedFontFamily(
+                context,
+                AppFont.PLUS_JAKARTA_SANS,
+            )
+            AppFont.CUSTOM -> {
+                val custom = loadCustomFontFamily(primaryPath, extraWeightPaths)
+                if (custom === FontFamily.Default) GoogleSansFlexFontFamily else custom
+            }
         }
     }
 }

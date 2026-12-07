@@ -113,6 +113,7 @@ import com.music.vivi.LocalNavHazeState
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
 import com.music.vivi.constants.CropAlbumArtKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.FrostedMiniPlayerKey
 import dev.chrisbanes.haze.HazeInput
@@ -218,14 +219,14 @@ private fun NewMiniPlayer(
     val playerConnection = LocalPlayerConnection.current ?: return
     
     // Theme settings - these rarely change
-    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
+    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = ViViXDefaults.PURE_BLACK_MINI_PLAYER)
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val useDarkTheme = remember(darkTheme, isSystemInDarkTheme) {
         if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
     }
     
-    val miniPlayerBackground by rememberEnumPreference(MiniPlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.DEFAULT)
+    val miniPlayerBackground by rememberEnumPreference(MiniPlayerBackgroundStyleKey, defaultValue = ViViXDefaults.MINI_PLAYER_BACKGROUND_STYLE)
     val frostedMiniPlayer by rememberPreference(FrostedMiniPlayerKey, defaultValue = false)
     val hazeState = LocalNavHazeState.current
     val isFrosted = frostedMiniPlayer && hazeState != null
@@ -669,7 +670,7 @@ private fun LegacyMiniPlayer(
     modifier: Modifier = Modifier
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
+    val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = ViViXDefaults.PURE_BLACK_MINI_PLAYER)
     
     val playbackState by playerConnection.playbackState.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()

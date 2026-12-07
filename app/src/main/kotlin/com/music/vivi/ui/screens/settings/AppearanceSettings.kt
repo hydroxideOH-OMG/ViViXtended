@@ -58,6 +58,7 @@ import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.R
 
 import com.music.vivi.constants.CanvasThumbnailAnimationKey
+import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.ChipSortTypeKey
 import com.music.vivi.constants.CropAlbumArtKey
 import com.music.vivi.constants.DefaultOpenTabKey
@@ -160,7 +161,7 @@ fun AppearanceSettings(
 
     val (selectedFontValue) = rememberPreference(
         SelectedFontKey,
-        defaultValue = AppFont.POPPINS.value
+        defaultValue = ViViXDefaults.DEFAULT_FONT.value
     )
     val (enableDynamicIcon, onEnableDynamicIconChange) = rememberPreference(
         EnableDynamicIconKey,
@@ -259,12 +260,12 @@ fun AppearanceSettings(
     val (playerBackground, onPlayerBackgroundChange) =
         rememberEnumPreference(
             PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.LIVE_MESH,
+            defaultValue = ViViXDefaults.PLAYER_BACKGROUND_STYLE,
         )
     val (miniPlayerBackground, onMiniPlayerBackgroundChange) =
         rememberEnumPreference(
             MiniPlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.DEFAULT,
+            defaultValue = ViViXDefaults.MINI_PLAYER_BACKGROUND_STYLE,
         )
 
     val (defaultOpenTab, onDefaultOpenTabChange) = rememberEnumPreference(
@@ -273,7 +274,7 @@ fun AppearanceSettings(
     )
     val (playerButtonsStyle, onPlayerButtonsStyleChange) = rememberEnumPreference(
         PlayerButtonsStyleKey,
-        defaultValue = PlayerButtonsStyle.DEFAULT
+        defaultValue = ViViXDefaults.PLAYER_BUTTONS_STYLE
     )
     val (lyricsPosition, onLyricsPositionChange) = rememberEnumPreference(
         LyricsTextPositionKey,
@@ -286,21 +287,21 @@ fun AppearanceSettings(
     )
     val (lyricsAnimationStyle, onLyricsAnimationStyleChange) = rememberEnumPreference(
         LyricsAnimationStyleKey,
-        defaultValue = LyricsAnimationStyle.VIVIMUSIC_1
+        defaultValue = ViViXDefaults.LYRICS_ANIMATION_STYLE
     )
-    val (lyricsBold, onLyricsBoldChange) = rememberPreference(LyricsBoldKey, defaultValue = true)
-    val (lyricsPieGlow, onLyricsPieGlowChange) = rememberPreference(LyricsPieGlowKey, defaultValue = true)
-    val (lyricsAccentColor, onLyricsAccentColorChange) = rememberPreference(LyricsAccentColorKey, defaultValue = false)
-    val (swipeLyrics, onSwipeLyricsChange) = rememberPreference(SwipeLyricsKey, defaultValue = false)
+    val (lyricsBold, onLyricsBoldChange) = rememberPreference(LyricsBoldKey, defaultValue = ViViXDefaults.LYRICS_BOLD)
+    val (lyricsPieGlow, onLyricsPieGlowChange) = rememberPreference(LyricsPieGlowKey, defaultValue = ViViXDefaults.LYRICS_PIE_GLOW)
+    val (lyricsAccentColor, onLyricsAccentColorChange) = rememberPreference(LyricsAccentColorKey, defaultValue = ViViXDefaults.LYRICS_ACCENT_COLOR)
+    val (swipeLyrics, onSwipeLyricsChange) = rememberPreference(SwipeLyricsKey, defaultValue = ViViXDefaults.LYRICS_SWIPE)
     val (enableLyricsThumbnailPlayPause, onEnableLyricsThumbnailPlayPauseChange) = rememberPreference(EnableLyricsThumbnailPlayPauseKey, defaultValue = false)
 
     val (sliderStyle, onSliderStyleChange) = rememberEnumPreference(
         SliderStyleKey,
-        defaultValue = SliderStyle.SLIM
+        defaultValue = ViViXDefaults.SLIDER_STYLE
     )
     val (squigglySlider, onSquigglySliderChange) = rememberPreference(
         SquigglySliderKey,
-        defaultValue = false
+        defaultValue = ViViXDefaults.SQUIGGLY_SLIDER
     )
     val (playerSliderThicknessRaw, onPlayerSliderThicknessChange) = rememberPreference(
         PlayerSliderThicknessKey,
@@ -331,7 +332,7 @@ fun AppearanceSettings(
     )
     val (floatingNavBar, onFloatingNavBarChange) = rememberPreference(
         FloatingNavBarKey,
-        defaultValue = false
+        defaultValue = ViViXDefaults.FLOATING_NAV_BAR
     )
     val (frostedNavBar, onFrostedNavBarChange) = rememberPreference(
         FrostedBarsKey,
@@ -1000,6 +1001,7 @@ fun AppearanceSettings(
                         searchKey = R.string.app_font,
                         description = {
                             val fontLabel = when (AppFont.fromValue(selectedFontValue)) {
+                                AppFont.GOOGLE_SANS_FLEX -> stringResource(R.string.font_google_sans_flex)
                                 AppFont.POPPINS -> stringResource(R.string.font_poppins)
                                 AppFont.SYSTEM -> stringResource(R.string.font_system)
                                 AppFont.OUTFIT -> stringResource(R.string.font_outfit)
@@ -1167,7 +1169,7 @@ fun AppearanceSettings(
 
         val (thumbnailCornerRadius, onThumbnailCornerRadiusChange) = rememberPreference(
             ThumbnailCornerRadiusKey,
-            defaultValue = 3f
+            defaultValue = ViViXDefaults.THUMBNAIL_CORNER_RADIUS
         )
         
         var showSensitivityDialog by rememberSaveable { mutableStateOf(false) }

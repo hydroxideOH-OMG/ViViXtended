@@ -45,7 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
 import com.music.vivi.ui.screens.wrapped.WrappedState
-import com.music.vivi.ui.theme.OutfitFontFamily
+import com.music.vivi.constants.AppFont
+import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 
 @Composable
 fun WrappedAtmCard(
@@ -53,6 +54,7 @@ fun WrappedAtmCard(
     modifier: Modifier = Modifier
 ) {
     val cookie9 = MaterialShapes.Cookie9Sided.toShape()
+    val wrappedFont = rememberDownloadedOrDefaultFont(AppFont.OUTFIT)
     val noData = stringResource(R.string.wrapped_no_data)
     val topArtistName = state.topArtists.firstOrNull()?.artist?.name ?: noData
     val topAlbumTitle = state.topAlbum?.title ?: noData
@@ -118,7 +120,7 @@ fun WrappedAtmCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.wrapped_intro_title),
-                            fontFamily = OutfitFontFamily,
+                            fontFamily = wrappedFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                             color = Color.White
@@ -133,7 +135,7 @@ fun WrappedAtmCard(
                             text = "${WrappedConstants.YEAR} WRAPPED",
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = OutfitFontFamily,
+                                fontFamily = wrappedFont,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF090D16),
                                 letterSpacing = 0.8.sp
@@ -172,7 +174,7 @@ fun WrappedAtmCard(
                         )
                         Text(
                             text = "${state.totalMinutes} MINS",
-                            fontFamily = OutfitFontFamily,
+                            fontFamily = wrappedFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 24.sp,
                             color = Color.White,
@@ -198,7 +200,7 @@ fun WrappedAtmCard(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = topArtistName,
-                            fontFamily = OutfitFontFamily,
+                            fontFamily = wrappedFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = Color.White,
@@ -218,7 +220,7 @@ fun WrappedAtmCard(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = topAlbumTitle,
-                            fontFamily = OutfitFontFamily,
+                            fontFamily = wrappedFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = Color.White,
