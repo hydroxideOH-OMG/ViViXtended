@@ -119,33 +119,17 @@ fun <T> ListPreference(
         mutableStateOf(false)
     }
     if (showDialog) {
-        ListDialog(
+        EnumDialog(
             onDismiss = { showDialog = false },
-        ) {
-            items(values) { value ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showDialog = false
-                            onValueSelected(value)
-                        }.padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    RadioButton(
-                        selected = value == selectedValue,
-                        onClick = null,
-                    )
-
-                    Text(
-                        text = valueText(value),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(start = 16.dp),
-                    )
-                }
-            }
-        }
+            onSelect = {
+                showDialog = false
+                onValueSelected(it)
+            },
+            title = "",
+            current = selectedValue,
+            values = values,
+            valueText = valueText,
+        )
     }
 
     PreferenceEntry(

@@ -7,17 +7,24 @@ package com.music.vivi.ui.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -31,31 +38,46 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.vivi.R
+import com.music.vivi.constants.PureBlackKey
 import com.music.vivi.ui.screens.settings.pendingSettingHighlightRes
+import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.utils.listItemShape
+import com.music.vivi.utils.rememberPreference
 import kotlinx.coroutines.delay
 
 /**
- * A group of setting items styled exactly like WeatherMaster's SettingSection:
- * - No group title header
- * - Top curve, middle flat, bottom curve per item position
- * - Uses ListItem so icons auto-align: centered on title-only, top-aligned when description present
+ * Material 3 Expressive segmented settings group with Pure Black OLED awareness,
+ * expressive tonal icon containers, spring press feedback, and search highlight pulse.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSettingGroup(
     title: String? = null,
     items: List<Material3SettingsItem>,
     modifier: Modifier = Modifier,
-    itemMinHeight: Dp? = null
+    itemMinHeight: Dp? = null,
 ) {
+    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
+    val reducedMotion = rememberReducedMotion()
+    val haptic = LocalHapticFeedback.current
+    val baseContainerColor = if (pureBlack) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -63,9 +85,9 @@ fun ExpressiveSettingGroup(
         title?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLargeEmphasized,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 8.dp)
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 12.dp)
             )
         }
         items.forEachIndexed { index, item ->
@@ -73,6 +95,7 @@ fun ExpressiveSettingGroup(
             val bringIntoViewRequester = remember { BringIntoViewRequester() }
             val isSearchHighlighted = item.searchKey != null && item.searchKey == pendingSettingHighlightRes
             var pulseOn by remember { mutableStateOf(false) }
+
             LaunchedEffect(isSearchHighlighted) {
                 if (isSearchHighlighted) {
                     delay(150)
@@ -90,51 +113,87 @@ fun ExpressiveSettingGroup(
                     pulseOn = false
                 }
             }
+
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                targetValue = if (isPressed && item.enabled && item.onClick != null && !reducedMotion) 0.985f else 1f,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "expressive_setting_scale",
+            )
+            val containerColor by animateColorAsState(
+                targetValue = if (pulseOn) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                } else if (item.isHighlighted) {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                } else {
+                    baseContainerColor
+                },
+                animationSpec = tween(durationMillis = 200),
+                label = "settingSearchHighlight"
+            )
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .bringIntoViewRequester(bringIntoViewRequester)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
                     .animateContentSize(),
                 shape = shape,
-                color = animateColorAsState(
-                    targetValue = if (pulseOn) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                    } else if (androidx.compose.foundation.isSystemInDarkTheme()) {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    },
-                    animationSpec = tween(durationMillis = 200),
-                    label = "settingSearchHighlight"
-                ).value
+                color = containerColor,
             ) {
                 ListItem(
                     modifier = Modifier
+                        .defaultMinSize(minHeight = itemMinHeight ?: 58.dp)
                         .clickable(
+                            interactionSource = interactionSource,
+                            indication = androidx.compose.material3.ripple(),
                             enabled = item.enabled && item.onClick != null,
-                            onClick = { item.onClick?.invoke() }
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                item.onClick?.invoke()
+                            }
                         ),
                     leadingContent = item.leadingContent
                         ?: item.icon?.let { icon ->
                             {
                                 if (item.tintIcon) {
-                                    Icon(
-                                        painter = icon,
-                                        contentDescription = null,
-                                        tint = if (!item.enabled)
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                        else
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(item.iconShape ?: RoundedCornerShape(13.dp))
+                                            .background(
+                                                if (!item.enabled) {
+                                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                                } else if (item.isHighlighted) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                                }
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = icon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(21.dp),
+                                            tint = if (!item.enabled) {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            }
+                                        )
+                                    }
                                 } else {
                                     Image(
                                         painter = icon,
                                         contentDescription = null,
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .clip(
-                                                item.iconShape ?: RoundedCornerShape(6.dp)
-                                            ),
+                                            .clip(item.iconShape ?: RoundedCornerShape(12.dp)),
                                         contentScale = ContentScale.Crop
                                     )
                                 }
@@ -142,25 +201,41 @@ fun ExpressiveSettingGroup(
                         },
                     headlineContent = {
                         ProvideTextStyle(
-                            MaterialTheme.typography.bodyLarge.copy(
-                                color = if (!item.enabled)
+                            MaterialTheme.typography.titleMedium.copy(
+                                color = if (!item.enabled) {
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                else
+                                } else {
                                     MaterialTheme.colorScheme.onSurface
+                                }
                             )
                         ) {
                             item.title()
                         }
                     },
-                    supportingContent = item.description,
+                    supportingContent = item.description?.let { desc ->
+                        {
+                            ProvideTextStyle(
+                                MaterialTheme.typography.bodyMedium.copy(
+                                    color = if (!item.enabled) {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            ) {
+                                desc()
+                            }
+                        }
+                    },
                     trailingContent = item.trailingContent?.let { trailing ->
                         {
                             ProvideTextStyle(
-                                MaterialTheme.typography.bodyLarge.copy(
-                                    color = if (!item.enabled)
+                                MaterialTheme.typography.labelLarge.copy(
+                                    color = if (!item.enabled) {
                                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                    else
+                                    } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                             ) {
                                 trailing()
@@ -171,10 +246,11 @@ fun ExpressiveSettingGroup(
                             Icon(
                                 painter = painterResource(R.drawable.hyper_link),
                                 contentDescription = null,
-                                tint = if (!item.enabled)
+                                tint = if (!item.enabled) {
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                else
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                } else {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                                },
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -187,4 +263,3 @@ fun ExpressiveSettingGroup(
         }
     }
 }
-

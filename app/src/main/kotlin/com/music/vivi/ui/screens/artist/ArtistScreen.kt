@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,6 +126,7 @@ import com.music.vivi.ui.component.shimmer.ButtonPlaceholder
 import com.music.vivi.ui.component.shimmer.ListItemPlaceHolder
 import com.music.vivi.ui.component.shimmer.ShimmerHost
 import com.music.vivi.ui.component.shimmer.TextPlaceholder
+import com.music.vivi.ui.component.shimmer.m3eSkeletonFill
 import com.music.vivi.ui.menu.AlbumMenu
 import com.music.vivi.ui.menu.SongMenu
 import com.music.vivi.ui.menu.YouTubeAlbumMenu
@@ -212,11 +214,10 @@ fun ArtistScreen(
                                 .fillMaxWidth()
                                 .height(360.dp),
                         ) {
-                            Spacer(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .shimmer()
-                                    .background(MaterialTheme.colorScheme.onSurface)
+                                    .m3eSkeletonFill(shape = androidx.compose.ui.graphics.RectangleShape)
                                     .fadingEdge(bottom = 180.dp),
                             )
                         }
@@ -533,7 +534,10 @@ fun ArtistScreen(
                                 libraryAlbums
                             }
                             LazyRow(
-                                contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
+                                contentPadding = WindowInsets.systemBars
+                                    .only(WindowInsetsSides.Horizontal)
+                                    .add(WindowInsets(left = 10.dp, right = 10.dp))
+                                    .asPaddingValues(),
                             ) {
                                 items(
                                     items = filteredLibraryAlbums,
@@ -643,7 +647,10 @@ fun ArtistScreen(
                         } else {
                             item(key = "section_list_${section.title}") {
                                 LazyRow(
-                                    contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
+                                    contentPadding = WindowInsets.systemBars
+                                        .only(WindowInsetsSides.Horizontal)
+                                        .add(WindowInsets(left = 10.dp, right = 10.dp))
+                                        .asPaddingValues(),
                                 ) {
                                     items(
                                         items = section.items.distinctBy { it.id },

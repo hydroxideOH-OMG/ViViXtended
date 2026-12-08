@@ -32,6 +32,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +50,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -57,6 +59,7 @@ import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.music.vivi.constants.LastSeenStarPromptVersionKey
@@ -83,6 +86,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -101,14 +105,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -171,8 +178,10 @@ import com.music.vivi.vivimusic.updater.markNightlyCheckDone
 import com.music.vivi.vivimusic.UpdateNotificationHelper
 import android.util.Log
 import androidx.compose.ui.platform.LocalContext
+import com.music.vivi.constants.AccountNameKey
 import com.music.vivi.constants.PauseListenHistoryKey
 import com.music.vivi.constants.PauseSearchHistoryKey
+import com.music.vivi.constants.PillTopBarKey
 import com.music.vivi.constants.PureBlackKey
 import com.music.vivi.constants.SYSTEM_DEFAULT
 import com.music.vivi.constants.AppPaletteStyle
@@ -739,9 +748,6 @@ class MainActivity : ComponentActivity() {
 
                 val navController = rememberNavController()
                 val homeViewModel: HomeViewModel = hiltViewModel()
-                // Pre-warm HistoryViewModel at Activity scope so history data loads
-                // in background immediately — zero lag when user taps the history icon
-                hiltViewModel<HistoryViewModel>()
                 val accountImageUrl by homeViewModel.accountImageUrl.collectAsState()
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val (previousTab, setPreviousTab) = rememberSaveable { mutableStateOf("home") }
@@ -758,8 +764,11 @@ class MainActivity : ComponentActivity() {
                 val (floatingNav) = rememberPreference(FloatingNavBarKey, defaultValue = ViViXDefaults.FLOATING_NAV_BAR)
                 val (frostedNavBar) = rememberPreference(FrostedBarsKey, defaultValue = true)
                 val (frostedMiniPlayer) = rememberPreference(FrostedMiniPlayerKey, defaultValue = false)
+                val (pillTopBar) = rememberPreference(PillTopBarKey, defaultValue = false)
+                val (accountName) = rememberPreference(AccountNameKey, defaultValue = "")
                 val (useNewMiniPlayerDesign) = rememberPreference(UseNewMiniPlayerDesignKey, defaultValue = true)
                 val (useAppleMiniPlayer) = rememberPreference(UseAppleMiniPlayerKey, defaultValue = false)
+                val isSearchExpandedState = rememberSaveable { mutableStateOf(false) }
                 val defaultOpenTab = remember {
                     dataStore[DefaultOpenTabKey].toEnum(defaultValue = NavigationTab.HOME)
                 }
@@ -968,15 +977,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val pillMainRoutes = remember {
+                    setOf(Screens.Home.route, Screens.Search.route, Screens.Library.route)
+                }
                 var shouldShowTopBar by rememberSaveable { mutableStateOf(false) }
 
-                LaunchedEffect(navBackStackEntry, listenTogetherInTopBar) {
-                    val currentRoute = navBackStackEntry?.destination?.route
-                    val isListenTogetherScreen = currentRoute == Screens.ListenTogether.route || 
-                        currentRoute == "listen_together_from_topbar"
-                    shouldShowTopBar = currentRoute in topLevelScreens &&
-                        currentRoute != "settings" &&
-                        !(isListenTogetherScreen && listenTogetherInTopBar)
+                LaunchedEffect(navBackStackEntry, listenTogetherInTopBar, pillTopBar, isSearchExpandedState.value) {
+                    val route = navBackStackEntry?.destination?.route
+                    if (route != Screens.Search.route && isSearchExpandedState.value) {
+                        isSearchExpandedState.value = false
+                    }
+                    val isListenTogetherScreen = route == Screens.ListenTogether.route ||
+                        route == "listen_together_from_topbar"
+                    shouldShowTopBar = when {
+                        pillTopBar && route in pillMainRoutes -> !(route == Screens.Search.route && isSearchExpandedState.value)
+                        else -> route in topLevelScreens &&
+                            route != "settings" &&
+                            !(isListenTogetherScreen && listenTogetherInTopBar)
+                    }
                 }
 
                 val sharedPrefs = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
@@ -1051,15 +1069,45 @@ class MainActivity : ComponentActivity() {
                     LocalListenTogetherManager provides listenTogetherManager,
                     LocalSnackbarHostState provides snackbarHostState,
                     LocalNavHazeState provides navHazeState,
+                    LocalSearchExpandedState provides isSearchExpandedState,
                 ) {
                     Scaffold(
                         containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface,
                         topBar = {
                             AnimatedVisibility(
                                 visible = shouldShowTopBar,
-                                enter = fadeIn(animationSpec = tween(durationMillis = 300)),
-                                exit = fadeOut(animationSpec = tween(durationMillis = 200))
+                                enter = fadeIn(animationSpec = tween(durationMillis = 260)),
+                                exit = fadeOut(animationSpec = tween(durationMillis = 180))
                             ) {
+                                val useFloatingPillBar = pillTopBar && currentRoute in pillMainRoutes
+                                if (useFloatingPillBar) {
+                                    val pillTitleRes = when (currentRoute) {
+                                        Screens.Home.route -> R.string.home
+                                        Screens.Search.route -> R.string.search
+                                        Screens.Library.route -> R.string.filter_library
+                                        else -> currentTitleRes
+                                    }
+                                    val (enableSettingsPopup) = rememberPreference(EnableSettingsPopupKey, defaultValue = true)
+                                    FloatingPillTopBar(
+                                        title = pillTitleRes?.let { stringResource(it) } ?: "",
+                                        pureBlack = pureBlack,
+                                        showHistoryButton = showHistoryButton,
+                                        listenTogetherInTopBar = listenTogetherInTopBar,
+                                        accountImageUrl = accountImageUrl,
+                                        accountName = accountName,
+                                        enableSettingsPopup = enableSettingsPopup,
+                                        homeViewModel = homeViewModel,
+                                        onNavigate = { route -> navController.navigate(route) },
+                                        modifier = Modifier.windowInsetsPadding(
+                                            if (showRail) {
+                                                WindowInsets(left = NavigationBarHeight)
+                                                    .add(cutoutInsets.only(WindowInsetsSides.Start))
+                                            } else {
+                                                cutoutInsets.only(WindowInsetsSides.Start + WindowInsetsSides.End)
+                                            }
+                                        ),
+                                    )
+                                } else {
                                 Row {
                                     TopAppBar(
                                         navigationIcon = {
@@ -1181,6 +1229,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     )
+                                }
                                 }
                             }
                         },
@@ -1667,3 +1716,159 @@ val LocalSyncUtils = staticCompositionLocalOf<SyncUtils> { error("No SyncUtils p
 val LocalListenTogetherManager = staticCompositionLocalOf<com.music.vivi.listentogether.ListenTogetherManager?> { null }
 val LocalIsPlayerExpanded = compositionLocalOf { false }
 val LocalNavHazeState = compositionLocalOf<HazeState?> { null }
+val LocalSearchExpandedState = compositionLocalOf<MutableState<Boolean>?> { null }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FloatingPillTopBar(
+    title: String,
+    pureBlack: Boolean,
+    showHistoryButton: Boolean,
+    listenTogetherInTopBar: Boolean,
+    accountImageUrl: String?,
+    accountName: String,
+    enableSettingsPopup: Boolean,
+    homeViewModel: HomeViewModel,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val pillColor = if (pureBlack) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val pillContentColor = MaterialTheme.colorScheme.onSurface
+    val pillIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = pillColor,
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = pillContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (showHistoryButton) {
+            Surface(
+                shape = CircleShape,
+                color = pillColor,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onNavigate("history")
+                },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.music_history),
+                        contentDescription = stringResource(R.string.history),
+                        tint = pillIconColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = CircleShape,
+            color = pillColor,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (listenTogetherInTopBar) {
+                    onNavigate("listen_together_from_topbar")
+                } else {
+                    onNavigate("stats")
+                }
+            },
+            modifier = Modifier.size(48.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(if (listenTogetherInTopBar) R.drawable.group_outlined else R.drawable.stats),
+                    contentDescription = stringResource(if (listenTogetherInTopBar) R.string.together else R.string.stats),
+                    tint = pillIconColor,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+
+        Box {
+            var showSettingsDropdown by remember { mutableStateOf(false) }
+            Surface(
+                shape = CircleShape,
+                color = pillColor,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (enableSettingsPopup) {
+                        showSettingsDropdown = true
+                    } else {
+                        onNavigate("settings")
+                    }
+                },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (!accountImageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = accountImageUrl,
+                            contentDescription = stringResource(R.string.account),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape),
+                        )
+                    } else if (accountName.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = accountName.trim().first().uppercase(),
+                                    style = MaterialTheme.typography.labelLargeEmphasized,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.settings),
+                            contentDescription = stringResource(R.string.settings),
+                            tint = pillIconColor,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+            SettingsDropdownMenu(
+                expanded = showSettingsDropdown,
+                onDismissRequest = { showSettingsDropdown = false },
+                onNavigate = onNavigate,
+                homeViewModel = homeViewModel,
+            )
+        }
+    }
+}

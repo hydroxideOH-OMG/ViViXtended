@@ -5,7 +5,7 @@
 
 package com.music.vivi.ui.component.shimmer
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,32 +14,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.music.vivi.constants.GridItemSize
 import com.music.vivi.constants.GridItemsSizeKey
 import com.music.vivi.constants.GridThumbnailHeight
 import com.music.vivi.constants.SmallGridThumbnailHeight
-import com.music.vivi.constants.ThumbnailCornerRadius
-import com.music.vivi.utils.rememberEnumPreference
+import com.music.vivi.extensions.toEnum
+import com.music.vivi.utils.cachedPreferences
 
 @Composable
 fun GridItemPlaceHolder(
     modifier: Modifier = Modifier,
-    thumbnailShape: Shape = RoundedCornerShape(ThumbnailCornerRadius),
+    thumbnailShape: Shape = RoundedCornerShape(16.dp),
     fillMaxWidth: Boolean = false,
 ) {
-    val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
-    val gridHeight = if (gridItemSize == GridItemSize.BIG) GridThumbnailHeight else SmallGridThumbnailHeight
-    
+    // Read cached grid size synchronously without spawning a DataStore collector per card
+    val gridHeight = remember {
+        val gridItemSize = cachedPreferences?.get(GridItemsSizeKey).toEnum(GridItemSize.BIG)
+        if (gridItemSize == GridItemSize.BIG) GridThumbnailHeight else SmallGridThumbnailHeight
+    }
+
     Column(
-        modifier =
-        if (fillMaxWidth) {
+        modifier = if (fillMaxWidth) {
             modifier
                 .padding(12.dp)
                 .fillMaxWidth()
@@ -49,21 +49,19 @@ fun GridItemPlaceHolder(
                 .width(gridHeight)
         },
     ) {
-        Spacer(
-            modifier =
-            if (fillMaxWidth) {
+        Box(
+            modifier = (if (fillMaxWidth) {
                 Modifier.fillMaxWidth()
             } else {
                 Modifier.height(gridHeight)
-            }.aspectRatio(1f)
-                .clip(thumbnailShape)
-                .background(MaterialTheme.colorScheme.onSurface),
+            })
+                .aspectRatio(1f)
+                .m3eSkeletonFill(shape = thumbnailShape),
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        TextPlaceholder()
-
-        TextPlaceholder()
+        TextPlaceholder(height = 13.dp)
+        TextPlaceholder(height = 10.dp, subtle = true)
     }
 }

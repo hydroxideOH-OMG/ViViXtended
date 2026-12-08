@@ -41,6 +41,9 @@ import com.music.vivi.ui.screens.search.OnlineSearchResult
 import com.music.vivi.ui.screens.search.SearchScreen
 import com.music.vivi.ui.screens.settings.AboutScreen
 import com.music.vivi.ui.screens.settings.AppearanceSettings
+import com.music.vivi.ui.screens.settings.LyricsSettings
+import com.music.vivi.ui.screens.settings.MiniPlayerAppearanceSettings
+import com.music.vivi.ui.screens.settings.PlayerAppearanceSettings
 import com.music.vivi.ui.screens.settings.MotionartworkSelection
 import com.music.vivi.ui.screens.settings.FontSelectionScreen
 import com.music.vivi.ui.screens.settings.BackupAndRestore
@@ -372,8 +375,20 @@ fun NavGraphBuilder.navigationBuilder(
         AppearanceSettings(navController, scrollBehavior, activity, snackbarHostState)
     }
 
+    composable("settings/appearance/mini_player") {
+        MiniPlayerAppearanceSettings(navController, scrollBehavior)
+    }
+
+    composable("settings/appearance/player") {
+        PlayerAppearanceSettings(navController, scrollBehavior)
+    }
+
     composable("settings/appearance/theme") {
         ThemeSettings(navController)
+    }
+
+    composable("settings/lyrics") {
+        LyricsSettings(navController, scrollBehavior)
     }
 
     composable("settings/player/motionartwork") {

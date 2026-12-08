@@ -1464,4 +1464,25 @@
     <string name="menu_selection_subtitle">Apply an action to all selected tracks</string>
     <string name="library_toggle_view">Switch view mode</string>
     <string name="library_see_all">See all %s</string>
+
+    <!-- Expressive Settings, Lyrics Tab, Mini Player & Pill Top Bar -->
+    <string name="setting_lyrics_desc">Appearance, animation, providers &amp; romanization</string>
+    <string name="lyrics_display_section">Display &amp; gestures</string>
+    <string name="lyrics_providers_section">Lyrics providers</string>
+    <string name="lyrics_tools_section">Romanization &amp; translation</string>
+    <string name="mini_player_settings_desc">Design, background, morphing art &amp; buttons</string>
+    <string name="player_appearance_settings_desc">Design, background, slider &amp; artwork</string>
+    <string name="mini_player_morphing_artwork">Morphing artwork shape</string>
+    <string name="mini_player_morphing_artwork_desc">Smoothly morph album art through expressive shapes while playing</string>
+    <string name="mini_player_buttons_section">Mini player buttons</string>
+    <string name="mini_player_btn_previous">Previous track</string>
+    <string name="mini_player_btn_next">Next track</string>
+    <string name="mini_player_btn_favorite">Favorite</string>
+    <string name="mini_player_btn_cast">Cast</string>
+    <string name="mini_player_btn_output">Audio output</string>
+    <string name="mini_player_btn_add_to_playlist">Add to playlist</string>
+    <string name="mini_player_live_preview">Live preview</string>
+    <string name="pill_top_bar">Floating pill top bar</string>
+    <string name="pill_top_bar_desc">Show a floating pill title and circular action buttons across Home, Search, and Library</string>
+    <string name="top_bar_and_navigation">Top bar &amp; navigation</string>
 </resources>
