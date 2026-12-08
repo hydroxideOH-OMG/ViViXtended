@@ -4,7 +4,7 @@
   </a>
   <br>
   <h1>ViViX (ViViXtended)</h1>
-  <h3>Material 3 Expressive YouTube Music &amp; JioSaavn Client — Extended Edition</h3>
+  <h3>Material 3 Expressive YouTube Music Client - Extended Edition</h3>
 
   <p>
     <a href="https://github.com/notarealpie/ViViXtended/releases/latest">
@@ -22,7 +22,7 @@
   </p>
 
   <p>
-    <b>Maintained by <a href="https://github.com/notarealpie">@notarealpie</a></b> &middot; Built upon <a href="https://github.com/vivizzz007/vivi-music">Vivi Music 7.0.4</a> by <a href="https://github.com/vivizzz007">@vivizzz007</a>
+    <b>Maintained by <a href="https://github.com/notarealpie">@notarealpie</a></b> &middot; Built upon <a href="https://github.com/vivizzz007/vivi-music">Vivi Music</a> by <a href="https://github.com/vivizzz007">@vivizzz007</a>
   </p>
 </div>
 
