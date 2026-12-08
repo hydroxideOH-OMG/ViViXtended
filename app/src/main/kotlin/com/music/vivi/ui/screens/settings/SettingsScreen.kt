@@ -51,6 +51,7 @@ import coil3.compose.AsyncImage
 import com.music.innertube.utils.parseCookieString
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.constants.InnerTubeCookieKey
+import com.music.vivi.constants.PureBlackKey
 import com.music.vivi.ui.component.IconButton
 import com.music.vivi.ui.component.ExpressiveSettingGroup
 import com.music.vivi.ui.component.Material3SettingsItem
@@ -64,7 +65,7 @@ import com.music.vivi.vivimusic.updater.checkForUpdate
 import com.music.vivi.vivimusic.updater.saveUpdateAvailableState
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     navController: NavController,
@@ -109,29 +110,33 @@ fun SettingsScreen(
         }
     }
 
+    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
+
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = stringResource(R.string.settings),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.SemiBold
-            ),
+            style = MaterialTheme.typography.displaySmallEmphasized,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 8.dp)
+            modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp)
         )
 
         val showAvatar = isLoggedIn && !accountImageUrl.isNullOrBlank()
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(54.dp),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+            color = if (pureBlack) {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            }
         ) {
             Row(
                 modifier = Modifier
@@ -285,6 +290,14 @@ fun SettingsScreen(
                         title = { Text(stringResource(R.string.player_and_audio)) },
                         description = { Text(stringResource(R.string.setting_player_desc)) },
                         onClick = { navController.navigate("settings/player") }
+                    )
+                )
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.lyrics),
+                        title = { Text(stringResource(R.string.lyrics)) },
+                        description = { Text(stringResource(R.string.setting_lyrics_desc)) },
+                        onClick = { navController.navigate("settings/lyrics") }
                     )
                 )
                 add(

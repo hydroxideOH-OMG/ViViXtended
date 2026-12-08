@@ -60,6 +60,7 @@ import com.music.vivi.listentogether.ListenTogetherManager
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.playback.CastConnectionHandler
 import com.music.vivi.playback.PlayerConnection
+import com.music.vivi.ui.component.rememberMorphingArtworkShape
 import com.music.vivi.ui.screens.settings.DarkMode
 import com.music.vivi.utils.rememberEnumPreference
 import com.music.vivi.utils.rememberPreference
@@ -279,12 +280,18 @@ fun AppleMiniPlayer(
                     .fillMaxSize()
                     .padding(horizontal = 10.dp),
             ) {
-                // Rounded square thumbnail
+                // Thumbnail (morphs through expressive shapes when enabled)
+                val morphingArtwork by rememberPreference(MiniPlayerMorphingArtworkKey, defaultValue = false)
+                val artworkShape = rememberMorphingArtworkShape(
+                    enabled = morphingArtwork,
+                    isPlaying = isPlaying,
+                    fallbackShape = RoundedCornerShape(4.dp),
+                )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(artworkShape)
                         .background(color = outlineColor.copy(alpha = 0.2f))
                 ) {
                     mediaMetadata?.let { metadata ->

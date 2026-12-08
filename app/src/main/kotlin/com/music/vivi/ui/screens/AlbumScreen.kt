@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -641,7 +642,10 @@ fun AlbumScreen(
                 }
                 item(key = "other_versions_list") {
                     LazyRow(
-                        contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
+                        contentPadding = WindowInsets.systemBars
+                            .only(WindowInsetsSides.Horizontal)
+                            .add(WindowInsets(left = 10.dp, right = 10.dp))
+                            .asPaddingValues(),
                     ) {
                         items(
                             items = otherVersions.distinctBy { it.id },
@@ -683,7 +687,10 @@ fun AlbumScreen(
                 }
                 item(key = "releases_for_you_list") {
                     LazyRow(
-                        contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
+                        contentPadding = WindowInsets.systemBars
+                            .only(WindowInsetsSides.Horizontal)
+                            .add(WindowInsets(left = 10.dp, right = 10.dp))
+                            .asPaddingValues(),
                     ) {
                         items(
                             items = releasesForYou.distinctBy { it.id },

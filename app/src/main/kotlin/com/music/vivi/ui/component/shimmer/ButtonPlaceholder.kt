@@ -5,22 +5,18 @@
 
 package com.music.vivi.ui.component.shimmer
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun ButtonPlaceholder(modifier: Modifier = Modifier) {
-    Spacer(
+    Box(
         modifier
-            .height(ButtonDefaults.MinHeight)
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.onSurface),
+            .height(48.dp)
+            .m3eSkeletonFill(shape = CircleShape),
     )
 }

@@ -9,56 +9,65 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,20 +75,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -90,30 +104,20 @@ import com.music.vivi.LocalDatabase
 import com.music.vivi.LocalIsPlayerExpanded
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.LocalPlayerConnection
+import com.music.vivi.LocalSearchExpandedState
 import com.music.vivi.R
 import com.music.vivi.constants.PauseSearchHistoryKey
+import com.music.vivi.constants.PillTopBarKey
 import com.music.vivi.constants.SearchSource
 import com.music.vivi.db.entities.SearchHistory
 import com.music.vivi.playback.queues.YouTubeQueue
-import com.music.vivi.ui.component.NavigationTitle
-import com.music.vivi.utils.rememberPreference
-import com.music.vivi.viewmodels.MoodAndGenresViewModel
-import android.os.SystemClock
-import kotlinx.coroutines.delay
-import java.net.URLEncoder
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.ui.text.font.FontWeight
 import com.music.vivi.ui.component.ExpressiveBox
 import com.music.vivi.ui.theme.LocalPureBlack
-
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import com.music.vivi.ui.utils.rememberReducedMotion
+import com.music.vivi.utils.rememberPreference
+import com.music.vivi.viewmodels.MoodAndGenresViewModel
+import kotlinx.coroutines.delay
+import java.net.URLEncoder
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -126,9 +130,13 @@ fun SearchScreen(
     val database = LocalDatabase.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val haptic = LocalHapticFeedback.current
     val isPlayerExpanded = LocalIsPlayerExpanded.current
     val playerConnection = LocalPlayerConnection.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val searchExpandedState = LocalSearchExpandedState.current
+    val reducedMotion = rememberReducedMotion()
+    val pillTopBar by rememberPreference(PillTopBarKey, defaultValue = false)
 
     val moodAndGenresList by moodAndGenresViewModel.moodAndGenres.collectAsState()
     val thumbnails by moodAndGenresViewModel.thumbnails.collectAsState()
@@ -137,37 +145,49 @@ fun SearchScreen(
         mutableStateOf(TextFieldValue())
     }
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
-    var isFirstLaunch by rememberSaveable { mutableStateOf(true) }
 
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var isNavigatingToResults by remember { mutableStateOf(false) }
     var lastSubmittedQuery by remember { mutableStateOf("") }
-    var lastSubmittedAtMs by remember { mutableStateOf(0L) }
-    var clearFocusRequestCount by remember { mutableIntStateOf(0) }
+    var lastSubmittedAtMs by remember { mutableLongStateOf(0L) }
     var pendingSubmittedQuery by remember { mutableStateOf<String?>(null) }
 
     var showVoiceSheet by remember { mutableStateOf(false) }
     var voiceTranscript by remember { mutableStateOf("") }
     var isListening by remember { mutableStateOf(false) }
     var voiceError by remember { mutableStateOf<String?>(null) }
-    var voiceAttempt by remember { mutableStateOf(0) }
+    var voiceAttempt by remember { mutableIntStateOf(0) }
 
-    val searchBarHorizontalPadding by animateDpAsState(
-        targetValue = if (searchActive) 0.dp else 16.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "SearchBarHorizontalPadding"
-    )
-    val searchBarVerticalPadding by animateDpAsState(
-        targetValue = if (searchActive) 0.dp else 8.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "SearchBarVerticalPadding"
-    )
+    val focusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(clearFocusRequestCount) {
-        if (clearFocusRequestCount > 0) {
+    // Keep MainActivity's Floating Pill Top Bar in sync so it hides cleanly during active search
+    LaunchedEffect(searchActive) {
+        searchExpandedState?.value = searchActive
+        if (!searchActive) {
             keyboardController?.hide()
             runCatching { focusManager.clearFocus() }
         }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            searchExpandedState?.value = false
+        }
+    }
+
+    val collapseSearch: (Boolean) -> Unit = remember(keyboardController, focusManager) {
+        { clearQuery ->
+            searchActive = false
+            if (clearQuery) {
+                query = TextFieldValue("")
+            }
+            keyboardController?.hide()
+            runCatching { focusManager.clearFocus() }
+        }
+    }
+
+    BackHandler(enabled = searchActive) {
+        collapseSearch(false)
     }
 
     LaunchedEffect(pendingSubmittedQuery) {
@@ -196,7 +216,7 @@ fun SearchScreen(
             }
         }
 
-        delay(500L)
+        delay(450L)
         isNavigatingToResults = false
     }
 
@@ -211,9 +231,6 @@ fun SearchScreen(
                 lastSubmittedQuery = searchQuery
                 lastSubmittedAtMs = now
                 isNavigatingToResults = true
-                // Collapse SearchBar and defer focus clearing + navigation out of the synchronous
-                // IME/onFocusChanged callback so Compose FocusTransactionManager and NavHost
-                // do not collide during teardown.
                 searchActive = false
                 query = TextFieldValue("")
                 keyboardController?.hide()
@@ -251,212 +268,358 @@ fun SearchScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
+    val triggerVoiceSearch: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            beginVoiceListening()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val surfaceBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
+    val searchBarColor = if (pureBlack) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val playerAwarePadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(surfaceBg),
+    ) {
+        // Collapsed Browse View (M3E Search Capsule + Mood & Genres Grid)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (pillTopBar) {
+                        Modifier.padding(top = playerAwarePadding.calculateTopPadding())
+                    } else {
+                        Modifier.statusBarsPadding()
+                    }
+                ),
+        ) {
+            // Expressive Search Capsule + Connected Voice Search Pill
             Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = searchBarHorizontalPadding.coerceAtLeast(0.dp),
-                        vertical = searchBarVerticalPadding.coerceAtLeast(0.dp),
-                    )
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                SearchBar(
-                    query = query.text,
-                    onQueryChange = { query = TextFieldValue(it) },
-                    onSearch = { submitSearch(it) },
-                    active = searchActive,
-                    onActiveChange = { nextActive ->
-                        if (nextActive && isNavigatingToResults) {
-                            keyboardController?.hide()
-                            clearFocusRequestCount++
-                        } else {
-                            searchActive = nextActive
-                            if (!nextActive) {
-                                keyboardController?.hide()
-                                clearFocusRequestCount++
-                            }
+                Surface(
+                    shape = CircleShape,
+                    color = searchBarColor,
+                    onClick = {
+                        if (!isNavigatingToResults) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            searchActive = true
                         }
                     },
-                    shape = if (searchActive) {
-                        SearchBarDefaults.inputFieldShape
-                    } else {
-                        RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 6.dp, bottomEnd = 6.dp)
-                    },
-                    placeholder = {
-                        DynamicSearchPlaceholder(
-                            searchSource = SearchSource.ONLINE,
-                            style = TextStyle(
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                fontSize = 16.sp
-                            )
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 18.dp, end = 12.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.search),
+                            contentDescription = stringResource(R.string.search),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
                         )
-                    },
-                    leadingIcon = {
-                        IconButton(onClick = {
-                            if (searchActive) {
-                                searchActive = false
-                                keyboardController?.hide()
-                                clearFocusRequestCount++
-                                query = TextFieldValue("") // Clear text when dismissing search
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (query.text.isEmpty()) {
+                                DynamicSearchPlaceholder(
+                                    searchSource = SearchSource.ONLINE,
+                                    style = TextStyle(
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 16.sp,
+                                    ),
+                                )
                             } else {
-                                isNavigatingToResults = false
-                                searchActive = true // Focus search instead of navigating back
-                            }
-                        }) {
-                            Icon(
-                                painter = painterResource(if (searchActive) R.drawable.arrow_back else R.drawable.search),
-                                contentDescription = if (searchActive) stringResource(R.string.dismiss) else null,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    },
-                    trailingIcon = {
-                        if (searchActive && query.text.isNotEmpty()) {
-                            IconButton(onClick = { query = TextFieldValue("") }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.close),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                Text(
+                                    text = query.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                    },
-                    colors = SearchBarDefaults.colors(
-                        containerColor = if (pureBlack) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    OnlineSearchScreen(
-                        query = query.text,
-                        onQueryChange = { query = it },
-                        navController = navController,
-                        onSearch = { submitSearch(it) },
-                        onDismiss = {
-                            searchActive = false
-                            keyboardController?.hide()
-                            clearFocusRequestCount++
-                        },
-                        pureBlack = pureBlack
-                    )
+                        if (query.text.isNotEmpty()) {
+                            IconButton(
+                                onClick = { query = TextFieldValue("") },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.close),
+                                    contentDescription = stringResource(R.string.detail_clear_search),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
-                AnimatedVisibility(
-                    visible = !searchActive,
-                    enter = fadeIn() + expandHorizontally(),
-                    exit = fadeOut() + shrinkHorizontally()
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = triggerVoiceSearch,
+                    modifier = Modifier.size(56.dp),
                 ) {
-                    Surface(
-                        onClick = {
-                            if (query.text.isNotEmpty()) {
-                                query = TextFieldValue("")
-                            } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                beginVoiceListening()
-                            } else {
-                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.mic),
+                            contentDescription = stringResource(R.string.voice_search),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+
+            val shapes = remember {
+                listOf(
+                    MaterialShapes.Cookie6Sided.toShape(),
+                    MaterialShapes.Cookie7Sided.toShape(),
+                    MaterialShapes.Cookie9Sided.toShape(),
+                    MaterialShapes.Cookie12Sided.toShape(),
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = playerAwarePadding.calculateBottomPadding() + 12.dp,
+                ),
+            ) {
+                moodAndGenresList?.forEachIndexed { sectionIndex, section ->
+                    item(key = "mood_section_$sectionIndex") {
+                        Text(
+                            text = section.title,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 12.dp, start = 4.dp),
+                        )
+                    }
+
+                    val rows = section.items.chunked(2)
+                    items(rows.size, key = { "mood_section_${sectionIndex}_row_$it" }) { rowIndex ->
+                        val row = rows[rowIndex]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            row.forEachIndexed { colIndex, item ->
+                                val itemIndex = rowIndex * 2 + colIndex
+                                val shape = shapes[itemIndex % shapes.size]
+                                val itemKey = if (!item.endpoint.params.isNullOrEmpty()) {
+                                    "${item.endpoint.browseId}_${item.endpoint.params}"
+                                } else {
+                                    item.endpoint.browseId
+                                }
+                                val thumbnail = thumbnails[itemKey]
+
+                                val colorScheme = MaterialTheme.colorScheme
+                                val containerColor = when (itemIndex % 3) {
+                                    0 -> colorScheme.primaryContainer
+                                    1 -> colorScheme.secondaryContainer
+                                    else -> colorScheme.surfaceVariant
+                                }
+                                val contentColor = when (itemIndex % 3) {
+                                    0 -> colorScheme.onPrimaryContainer
+                                    1 -> colorScheme.onSecondaryContainer
+                                    else -> colorScheme.onSurfaceVariant
+                                }
+                                val cookieColor = when (itemIndex % 3) {
+                                    0 -> colorScheme.primary
+                                    1 -> colorScheme.secondary
+                                    else -> colorScheme.onSurfaceVariant
+                                }
+
+                                ExpressiveBox(
+                                    title = item.title,
+                                    containerColor = containerColor,
+                                    contentColor = contentColor,
+                                    accentShapeColor = cookieColor.copy(alpha = 0.35f),
+                                    shape = shape,
+                                    imageModel = thumbnail,
+                                    onClick = {
+                                        navController.navigate("youtube_browse/${item.endpoint.browseId}?params=${item.endpoint.params}")
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
-                        },
-                        shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 28.dp, bottomEnd = 28.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .windowInsetsPadding(SearchBarDefaults.windowInsets.only(WindowInsetsSides.Top))
-                            .size(SearchBarDefaults.InputFieldHeight)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(if (query.text.isNotEmpty()) R.drawable.close else R.drawable.mic),
-                                contentDescription = if (query.text.isNotEmpty()) null else stringResource(R.string.voice_search)
-                            )
+                            if (row.size < 2) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
             }
-        },
-        containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .padding(top = paddingValues.calculateTopPadding())
-                .fillMaxSize()
+        }
+
+        // Expanded Full-Screen M3E Search View (cursor-safe TextFieldValue + smooth spatial motion)
+        AnimatedVisibility(
+            visible = searchActive,
+            enter = if (reducedMotion) {
+                fadeIn()
+            } else {
+                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    scaleIn(
+                        initialScale = 0.97f,
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    )
+            },
+            exit = if (reducedMotion) {
+                fadeOut()
+            } else {
+                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    scaleOut(
+                        targetScale = 0.97f,
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    )
+            },
+            modifier = Modifier.fillMaxSize(),
         ) {
-            if (!searchActive) {
-                val shapes = listOf(
-                    MaterialShapes.Cookie6Sided.toShape(),
-                    MaterialShapes.Cookie7Sided.toShape(),
-                    MaterialShapes.Cookie9Sided.toShape(),
-                    MaterialShapes.Cookie12Sided.toShape()
-                )
-
-                val bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding)
+            LaunchedEffect(isPlayerExpanded) {
+                if (!isPlayerExpanded) {
+                    kotlinx.coroutines.yield()
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.show()
+                }
+            }
+            Surface(
+                color = surfaceBg,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .imePadding(),
                 ) {
-                    moodAndGenresList?.forEachIndexed { sectionIndex, section ->
-                        item(key = "mood_section_$sectionIndex") {
-                            Text(
-                                text = section.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 16.dp, bottom = 12.dp, start = 4.dp)
-                            )
-                        }
-
-                        val rows = section.items.chunked(2)
-                        items(rows.size, key = { "mood_section_${sectionIndex}_row_$it" }) { rowIndex ->
-                            val row = rows[rowIndex]
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    // Docked M3E Expanded Input Bar
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = searchBarColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .height(56.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 6.dp),
+                        ) {
+                            IconButton(
+                                onClick = { collapseSearch(true) },
+                                modifier = Modifier.size(48.dp),
                             ) {
-                                row.forEachIndexed { colIndex, item ->
-                                    val itemIndex = rowIndex * 2 + colIndex
-                                    val shape = shapes[itemIndex % shapes.size]
-                                    val itemKey = if (!item.endpoint.params.isNullOrEmpty()) "${item.endpoint.browseId}_${item.endpoint.params}" else item.endpoint.browseId
-                                    val thumbnail = thumbnails[itemKey]
+                                Icon(
+                                    painter = painterResource(R.drawable.arrow_back),
+                                    contentDescription = stringResource(R.string.dismiss),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
 
-                                    val colorScheme = MaterialTheme.colorScheme
-                                    val containerColor = when (itemIndex % 3) {
-                                        0 -> colorScheme.primaryContainer
-                                        1 -> colorScheme.secondaryContainer
-                                        else -> colorScheme.surfaceVariant
-                                    }
-                                    val contentColor = when (itemIndex % 3) {
-                                        0 -> colorScheme.onPrimaryContainer
-                                        1 -> colorScheme.onSecondaryContainer
-                                        else -> colorScheme.onSurfaceVariant
-                                    }
-                                    val cookieColor = when (itemIndex % 3) {
-                                        0 -> colorScheme.primary
-                                        1 -> colorScheme.secondary
-                                        else -> colorScheme.onSurfaceVariant
-                                    }
-
-                                    ExpressiveBox(
-                                        title = item.title,
-                                        containerColor = containerColor,
-                                        contentColor = contentColor,
-                                        accentShapeColor = cookieColor.copy(alpha = 0.35f),
-                                        shape = shape,
-                                        imageModel = thumbnail,
-                                        onClick = {
-                                            navController.navigate("youtube_browse/${item.endpoint.browseId}?params=${item.endpoint.params}")
-                                        },
-                                        modifier = Modifier.weight(1f)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (query.text.isEmpty()) {
+                                    DynamicSearchPlaceholder(
+                                        searchSource = SearchSource.ONLINE,
+                                        style = TextStyle(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 16.sp,
+                                        ),
                                     )
                                 }
-                                if (row.size < 2) {
-                                    Spacer(Modifier.weight(1f))
+                                BasicTextField(
+                                    value = query,
+                                    onValueChange = { newValue -> query = newValue },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = { submitSearch(query.text) },
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester),
+                                )
+                            }
+
+                            if (query.text.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { query = TextFieldValue("") },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.close),
+                                        contentDescription = stringResource(R.string.detail_clear_search),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = triggerVoiceSearch,
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.mic),
+                                        contentDescription = stringResource(R.string.voice_search),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
+
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        OnlineSearchScreen(
+                            query = query.text,
+                            onQueryChange = { newValue -> query = newValue },
+                            navController = navController,
+                            onSearch = { submitSearch(it) },
+                            onDismiss = { collapseSearch(false) },
+                            pureBlack = pureBlack,
+                        )
                     }
                 }
             }
@@ -516,45 +679,45 @@ fun SearchScreen(
         ModalBottomSheet(
             onDismissRequest = { showVoiceSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = if (LocalPureBlack.current) Color(0xFF0E0E0E) else MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .padding(bottom = 28.dp)
+                    .padding(bottom = 28.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(48.dp)
                             .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.mic),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.voice_search),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = voiceError ?: voiceTranscript.ifBlank { stringResource(R.string.voice_search_listening) },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -564,13 +727,13 @@ fun SearchScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp),
-                        strokeCap = StrokeCap.Round
+                        strokeCap = StrokeCap.Round,
                     )
                 }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     OutlinedButton(onClick = { showVoiceSheet = false }) {
                         Text(stringResource(R.string.cancel))
@@ -590,7 +753,7 @@ fun SearchScreen(
         }
     }
 
-    // Handle lifecycle events to manage keyboard visibility
+    // Manage keyboard cleanly across lifecycle and player expansion
     DisposableEffect(lifecycleOwner, isPlayerExpanded) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -598,26 +761,23 @@ fun SearchScreen(
                     isNavigatingToResults = false
                     if (isPlayerExpanded) {
                         keyboardController?.hide()
-                        clearFocusRequestCount++
+                        runCatching { focusManager.clearFocus() }
                     }
-                    isFirstLaunch = false
                 }
                 Lifecycle.Event.ON_PAUSE -> {
-                    // Clear focus when pausing to prevent keyboard from showing on resume
                     keyboardController?.hide()
-                    clearFocusRequestCount++
+                    runCatching { focusManager.clearFocus() }
                 }
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        
-        // Initial check - hide keyboard if player is expanded
+
         if (isPlayerExpanded) {
             keyboardController?.hide()
-            clearFocusRequestCount++
+            runCatching { focusManager.clearFocus() }
         }
-        
+
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }

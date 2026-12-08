@@ -37,19 +37,17 @@ import com.music.vivi.extensions.toInetSocketAddress
 import com.music.vivi.utils.AutoBackupHelper
 import com.music.vivi.utils.CrashHandler
 import com.music.vivi.utils.InnerTubeXPlayer
+import com.music.vivi.utils.cachedPreferences
 import com.music.vivi.utils.cipher.CipherDeobfuscator
 import com.music.vivi.utils.dataStore
 import com.music.vivi.utils.normalizeDataSyncId
 import com.music.vivi.utils.reportException
+import com.music.vivi.utils.warmCache
 import com.music.vivi.ui.utils.isDataSaverEnabled
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import okhttp3.Credentials
@@ -86,22 +84,18 @@ Configuration.Provider {
         // Install crash handler first
         CrashHandler.install(this)
 
-        // Initialize InnerTubeX stream extractor
-        InnerTubeXPlayer.initialize(this)
-
-        // Initialize cipher deobfuscator for WEB_REMIX streaming
-        CipherDeobfuscator.initialize(this)
-
         Timber.plant(Timber.DebugTree())
 
-        // تهيئة إعدادات التطبيق عند الإقلاع
-        applicationScope.launch {
+        // Warm DataStore cache and initialize settings on IO dispatcher (never block main thread)
+        applicationScope.launch(Dispatchers.IO) {
             initializeSettings()
             observeSettingsChanges()
         }
 
-        // Prewarm InnerTubeX extraction engine and public player in the background for instant playback
+        // Initialize stream extractor & cipher deobfuscator off the main thread
         applicationScope.launch(Dispatchers.IO) {
+            runCatching { InnerTubeXPlayer.initialize(this@App) }
+            runCatching { CipherDeobfuscator.initialize(this@App) }
             runCatching { InnerTubeXPlayer.prewarm() }
         }
     }
@@ -122,7 +116,7 @@ Configuration.Provider {
     }
 
     private suspend fun initializeSettings() {
-        val settings = dataStore.data.first()
+        val settings = dataStore.warmCache()
         val locale = Locale.getDefault()
         val languageTag = locale.language
 
@@ -194,66 +188,6 @@ Configuration.Provider {
     }
 
     private fun observeSettingsChanges() {
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[VisitorDataKey] }
-                .distinctUntilChanged()
-                .collect { visitorData ->
-                    YouTube.visitorData = visitorData?.takeIf { it != "null" }
-                        ?: YouTube.visitorData().getOrNull()?.also { newVisitorData ->
-                            dataStore.edit { settings ->
-                                settings[VisitorDataKey] = newVisitorData
-                            }
-                        }
-                }
-        }
-
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[SpotifySessionKey] }
-                .distinctUntilChanged()
-                .collect { sessionJson ->
-                    if (!sessionJson.isNullOrBlank()) {
-                        try {
-                            val json = JSONObject(sessionJson)
-                            val token = json.optString("accessToken", "")
-                            val expiresAt = json.optLong("expiresAt", 0L)
-                            val spDc = json.optString("spDc", "")
-                            val spKey = json.optString("spKey", "")
-
-                            if (token.isNotEmpty() && expiresAt > System.currentTimeMillis() + 60_000L) {
-                                Spotify.accessToken = token
-                            } else if (spDc.isNotEmpty()) {
-                                // Token expired on cold boot; silently refresh it in background
-                                val result = SpotifyAuth.fetchAccessToken(spDc, spKey).getOrNull()
-                                if (result != null) {
-                                    Spotify.accessToken = result.accessToken
-                                    // Save back to avoid re-fetching on next boot
-                                    val newSession = json.apply {
-                                        put("accessToken", result.accessToken)
-                                        put("expiresAt", result.accessTokenExpirationTimestampMs)
-                                    }
-                                    dataStore.edit { settings ->
-                                        settings[SpotifySessionKey] = newSession.toString()
-                                    }
-                                }
-                            }
-                        } catch (e: Exception) {
-                            reportException(e)
-                        }
-                    }
-                }
-        }
-
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[DataSyncIdKey] }
-                .distinctUntilChanged()
-                .collect { dataSyncId ->
-                    YouTube.dataSyncId = normalizeDataSyncId(dataSyncId)
-                }
-        }
-
         YouTube.onCookieChanged = { updatedCookie ->
             applicationScope.launch(Dispatchers.IO) {
                 dataStore.edit { preferences ->
@@ -270,20 +204,91 @@ Configuration.Provider {
             }
         }
 
+        androidx.work.WorkManager.getInstance(this).cancelUniqueWork("NewReleaseCheckWork")
+
+        // Single consolidated DataStore collector eliminates 9 duplicate startup flows
         applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[VisitorCookieKey] }
-                .distinctUntilChanged()
-                .collect { visitorCookie ->
+            var initialized = false
+            var lastVisitorData: String? = null
+            var lastSpotifySession: String? = null
+            var lastDataSyncId: String? = null
+            var lastVisitorCookie: String? = null
+            var lastInnerTubeCookie: String? = null
+            var lastLastFmSession: String? = null
+            var lastLocaleTriple: Triple<String?, String?, String?>? = null
+            var lastIpVersion: String? = null
+            var lastDataSaver: Boolean? = null
+
+            dataStore.data.collect { prefs ->
+                cachedPreferences = prefs
+
+                val visitorData = prefs[VisitorDataKey]
+                if (!initialized || visitorData != lastVisitorData) {
+                    lastVisitorData = visitorData
+                    val validVisitor = visitorData?.takeIf { it != "null" }
+                    if (validVisitor != null) {
+                        YouTube.visitorData = validVisitor
+                    } else {
+                        applicationScope.launch(Dispatchers.IO) {
+                            YouTube.visitorData().getOrNull()?.let { newVisitorData ->
+                                YouTube.visitorData = newVisitorData
+                                dataStore.edit { settings ->
+                                    settings[VisitorDataKey] = newVisitorData
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val spotifySession = prefs[SpotifySessionKey]
+                if (!initialized || spotifySession != lastSpotifySession) {
+                    lastSpotifySession = spotifySession
+                    if (!spotifySession.isNullOrBlank()) {
+                        applicationScope.launch(Dispatchers.IO) {
+                            try {
+                                val json = JSONObject(spotifySession)
+                                val token = json.optString("accessToken", "")
+                                val expiresAt = json.optLong("expiresAt", 0L)
+                                val spDc = json.optString("spDc", "")
+                                val spKey = json.optString("spKey", "")
+
+                                if (token.isNotEmpty() && expiresAt > System.currentTimeMillis() + 60_000L) {
+                                    Spotify.accessToken = token
+                                } else if (spDc.isNotEmpty()) {
+                                    val result = SpotifyAuth.fetchAccessToken(spDc, spKey).getOrNull()
+                                    if (result != null) {
+                                        Spotify.accessToken = result.accessToken
+                                        val newSession = json.apply {
+                                            put("accessToken", result.accessToken)
+                                            put("expiresAt", result.accessTokenExpirationTimestampMs)
+                                        }
+                                        dataStore.edit { settings ->
+                                            settings[SpotifySessionKey] = newSession.toString()
+                                        }
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                reportException(e)
+                            }
+                        }
+                    }
+                }
+
+                val dataSyncId = prefs[DataSyncIdKey]
+                if (!initialized || dataSyncId != lastDataSyncId) {
+                    lastDataSyncId = dataSyncId
+                    YouTube.dataSyncId = normalizeDataSyncId(dataSyncId)
+                }
+
+                val visitorCookie = prefs[VisitorCookieKey]
+                if (!initialized || visitorCookie != lastVisitorCookie) {
+                    lastVisitorCookie = visitorCookie
                     YouTube.visitorCookie = visitorCookie
                 }
-        }
 
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[InnerTubeCookieKey] }
-                .distinctUntilChanged()
-                .collect { cookie ->
+                val cookie = prefs[InnerTubeCookieKey]
+                if (!initialized || cookie != lastInnerTubeCookie) {
+                    lastInnerTubeCookie = cookie
                     try {
                         YouTube.cookie = cookie
                     } catch (e: Exception) {
@@ -291,26 +296,25 @@ Configuration.Provider {
                         forgetAccount(this@App)
                     }
                 }
-        }
 
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[LastFMSessionKey] }
-                .distinctUntilChanged()
-                .collect { session ->
+                val lastFmSession = prefs[LastFMSessionKey]
+                if (!initialized || lastFmSession != lastLastFmSession) {
+                    lastLastFmSession = lastFmSession
                     try {
-                        LastFM.sessionKey = session
+                        LastFM.sessionKey = lastFmSession
                     } catch (e: Exception) {
                         Timber.e("Error while loading last.fm session key. %s", e.message)
                     }
                 }
-        }
 
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { Triple(it[ContentCountryKey], it[ContentLanguageKey], it[AppLanguageKey]) }
-                .distinctUntilChanged()
-                .collect { (contentCountry, contentLanguage, appLanguage) ->
+                val localeTriple = Triple(
+                    prefs[ContentCountryKey],
+                    prefs[ContentLanguageKey],
+                    prefs[AppLanguageKey]
+                )
+                if (!initialized || localeTriple != lastLocaleTriple) {
+                    lastLocaleTriple = localeTriple
+                    val (contentCountry, contentLanguage, appLanguage) = localeTriple
                     val systemLocale = Locale.getDefault()
                     val effectiveAppLocale = appLanguage
                         ?.takeUnless { it == SYSTEM_DEFAULT }
@@ -329,41 +333,37 @@ Configuration.Provider {
 
                     YouTube.locale = YouTubeLocale(gl = newGl, hl = newHl)
 
-                    if (previousGl != newGl) {
-                        YouTube.refreshVisitorData().onSuccess { newVisitorData ->
-                            dataStore.edit { prefs ->
-                                prefs[VisitorDataKey] = newVisitorData
+                    if (initialized && previousGl != newGl) {
+                        applicationScope.launch(Dispatchers.IO) {
+                            YouTube.refreshVisitorData().onSuccess { newVisitorData ->
+                                dataStore.edit { settings ->
+                                    settings[VisitorDataKey] = newVisitorData
+                                }
                             }
                         }
                     }
                 }
-        }
 
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[IpVersionKey] }
-                .distinctUntilChanged()
-                .collect { ipVersion ->
+                val ipVersion = prefs[IpVersionKey]
+                if (!initialized || ipVersion != lastIpVersion) {
+                    lastIpVersion = ipVersion
                     YouTube.ipVersion = ipVersion?.toEnum(defaultValue = IpVersion.IPV4) ?: IpVersion.IPV4
                 }
-        }
 
-        androidx.work.WorkManager.getInstance(this).cancelUniqueWork("NewReleaseCheckWork")
-
-        applicationScope.launch(Dispatchers.IO) {
-            dataStore.data
-                .map { it[DataSaverKey] ?: false }
-                .distinctUntilChanged()
-                .collect { enabled ->
-                    isDataSaverEnabled = enabled
+                val dataSaver = prefs[DataSaverKey] ?: false
+                if (!initialized || dataSaver != lastDataSaver) {
+                    lastDataSaver = dataSaver
+                    isDataSaverEnabled = dataSaver
                 }
+
+                initialized = true
+            }
         }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        val cacheSize = runBlocking {
-            dataStore.data.map { it[MaxImageCacheSizeKey] ?: 512 }.first()
-        }
+        // Non-blocking read from warmed cache (falls back to default 512MB without stalling main thread)
+        val cacheSize = cachedPreferences?.get(MaxImageCacheSizeKey) ?: 512
         return ImageLoader.Builder(this).apply {
             crossfade(true)
             allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)

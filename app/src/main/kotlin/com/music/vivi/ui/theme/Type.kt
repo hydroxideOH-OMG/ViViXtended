@@ -6,6 +6,7 @@
 package com.music.vivi.ui.theme
 
 import androidx.annotation.FontRes
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +41,7 @@ val GoogleSansFlexFontFamily = variableResourceFontFamily(
 
 // Define M3 Expressive Typography (15 baseline + 15 emphasized tokens) based on Material Design guidelines
 // https://m3.material.io/styles/typography/type-scale-tokens
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun getTypography(brandFont: FontFamily, plainFont: FontFamily = FontFamily.Default): Typography {
     val displayLarge = TextStyle(
         fontFamily = brandFont,
@@ -85,17 +87,17 @@ fun getTypography(brandFont: FontFamily, plainFont: FontFamily = FontFamily.Defa
     )
     val titleLarge = TextStyle(
         fontFamily = brandFont,
-        fontWeight = FontWeight.Normal, // M3 uses Normal, M2 used Medium
+        fontWeight = FontWeight.Medium,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = 0.sp
+        letterSpacing = (-0.1).sp
     )
     val titleMedium = TextStyle(
         fontFamily = brandFont,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.15.sp
+        lineHeight = 23.sp,
+        letterSpacing = 0.1.sp
     )
     val titleSmall = TextStyle(
         fontFamily = brandFont,
@@ -109,21 +111,21 @@ fun getTypography(brandFont: FontFamily, plainFont: FontFamily = FontFamily.Defa
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp,
-        letterSpacing = 0.5.sp // M3 uses 0.5, M2 used 0.15
+        letterSpacing = 0.15.sp
     )
     val bodyMedium = TextStyle(
         fontFamily = plainFont,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        letterSpacing = 0.25.sp
+        letterSpacing = 0.2.sp
     )
     val bodySmall = TextStyle(
         fontFamily = plainFont,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
+        letterSpacing = 0.25.sp
     )
     val labelLarge = TextStyle(
         fontFamily = plainFont,
@@ -137,14 +139,14 @@ fun getTypography(brandFont: FontFamily, plainFont: FontFamily = FontFamily.Defa
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
+        letterSpacing = 0.3.sp
     )
     val labelSmall = TextStyle(
         fontFamily = plainFont,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
+        letterSpacing = 0.35.sp
     )
 
     return Typography(
@@ -163,21 +165,21 @@ fun getTypography(brandFont: FontFamily, plainFont: FontFamily = FontFamily.Defa
         labelLarge = labelLarge,
         labelMedium = labelMedium,
         labelSmall = labelSmall,
-        displayLargeEmphasized = displayLarge.copy(fontWeight = FontWeight.Medium),
-        displayMediumEmphasized = displayMedium.copy(fontWeight = FontWeight.Medium),
-        displaySmallEmphasized = displaySmall.copy(fontWeight = FontWeight.Medium),
-        headlineLargeEmphasized = headlineLarge.copy(fontWeight = FontWeight.Medium),
-        headlineMediumEmphasized = headlineMedium.copy(fontWeight = FontWeight.Medium),
-        headlineSmallEmphasized = headlineSmall.copy(fontWeight = FontWeight.Medium),
-        titleLargeEmphasized = titleLarge.copy(fontWeight = FontWeight.Medium),
-        titleMediumEmphasized = titleMedium.copy(fontWeight = FontWeight.Bold),
-        titleSmallEmphasized = titleSmall.copy(fontWeight = FontWeight.Bold),
+        displayLargeEmphasized = displayLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
+        displayMediumEmphasized = displayMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+        displaySmallEmphasized = displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.25).sp),
+        headlineLargeEmphasized = headlineLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+        headlineMediumEmphasized = headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+        headlineSmallEmphasized = headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
+        titleLargeEmphasized = titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+        titleMediumEmphasized = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        titleSmallEmphasized = titleSmall.copy(fontWeight = FontWeight.SemiBold),
         bodyLargeEmphasized = bodyLarge.copy(fontWeight = FontWeight.Medium),
         bodyMediumEmphasized = bodyMedium.copy(fontWeight = FontWeight.Medium),
         bodySmallEmphasized = bodySmall.copy(fontWeight = FontWeight.Medium),
-        labelLargeEmphasized = labelLarge.copy(fontWeight = FontWeight.Bold),
-        labelMediumEmphasized = labelMedium.copy(fontWeight = FontWeight.Bold),
-        labelSmallEmphasized = labelSmall.copy(fontWeight = FontWeight.Bold),
+        labelLargeEmphasized = labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        labelMediumEmphasized = labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        labelSmallEmphasized = labelSmall.copy(fontWeight = FontWeight.SemiBold),
     )
 }
 

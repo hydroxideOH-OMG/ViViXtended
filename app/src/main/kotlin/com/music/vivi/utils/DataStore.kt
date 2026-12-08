@@ -58,6 +58,9 @@ fun <T> DataStore<Preferences>.get(
         }
     }
 
+suspend fun DataStore<Preferences>.warmCache(): Preferences =
+    data.first().also { cachedPreferences = it }
+
 suspend fun <T> DataStore<Preferences>.getAsync(key: Preferences.Key<T>): T? =
     cachedPreferences?.get(key) ?: data.first().also { cachedPreferences = it }[key]
 
@@ -94,7 +97,6 @@ fun <T> rememberPreference(
     val state =
         remember {
             context.dataStore.data
-                .onEach { cachedPreferences = it }
                 .map { it[key] ?: defaultValue }
                 .distinctUntilChanged()
         }.collectAsStateWithLifecycle(initialValue)
@@ -133,7 +135,6 @@ inline fun <reified T : Enum<T>> rememberEnumPreference(
     val state =
         remember {
             context.dataStore.data
-                .onEach { cachedPreferences = it }
                 .map { it[key].toEnum(defaultValue = defaultValue) }
                 .distinctUntilChanged()
         }.collectAsStateWithLifecycle(initialValue)
