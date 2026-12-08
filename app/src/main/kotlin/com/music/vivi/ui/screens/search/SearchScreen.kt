@@ -391,13 +391,12 @@ fun SearchScreen(
                 }
             }
 
-            val shapes = remember {
-                listOf(
-                    MaterialShapes.Cookie6Sided.toShape(),
-                    MaterialShapes.Cookie7Sided.toShape(),
-                    MaterialShapes.Cookie9Sided.toShape(),
-                    MaterialShapes.Cookie12Sided.toShape(),
-                )
+            val cookie6 = MaterialShapes.Cookie6Sided.toShape()
+            val cookie7 = MaterialShapes.Cookie7Sided.toShape()
+            val cookie9 = MaterialShapes.Cookie9Sided.toShape()
+            val cookie12 = MaterialShapes.Cookie12Sided.toShape()
+            val shapes = remember(cookie6, cookie7, cookie9, cookie12) {
+                listOf(cookie6, cookie7, cookie9, cookie12)
             }
 
             LazyColumn(

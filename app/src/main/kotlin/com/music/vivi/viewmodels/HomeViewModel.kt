@@ -84,6 +84,7 @@ data class DailyDiscoverItem(
     val relatedEndpoint: BrowseEndpoint?
 )
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     @ApplicationContext val context: Context,
@@ -1005,7 +1006,6 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    @OptIn(FlowPreview::class)
     init {
         viewModelScope.launch(Dispatchers.IO) {
             delay(2_500L)
