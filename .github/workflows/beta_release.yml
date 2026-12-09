@@ -7,6 +7,11 @@ on:
         description: 'Custom Beta Tag (leave blank for automatic b<version>-r<run_number>)'
         required: false
         default: ''
+      build_foss:
+        description: 'Also build Universal FOSS APK (disable for fast GMS-only beta builds)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -20,6 +25,8 @@ jobs:
       should_release: ${{ steps.check_release.outputs.exists == 'false' }}
       version_code: ${{ steps.version_info.outputs.version_code }}
       version_name: ${{ steps.version_info.outputs.version_name }}
+      build_foss: ${{ steps.build_matrix.outputs.build_foss }}
+      matrix: ${{ steps.build_matrix.outputs.matrix }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -57,11 +64,25 @@ jobs:
             echo "Release b$VERSION_NAME does not exist. Proceeding with release."
           fi
 
-  build_and_publish:
-    name: Build, Sign & Publish (FOSS + GMS)
+      - name: Determine Build Matrix
+        id: build_matrix
+        run: |
+          if [ "${{ inputs.build_foss }}" = "true" ]; then
+            echo "build_foss=true" >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"flavor":"gms","name":"Universal GMS","task":"assembleUniversalGmsRelease","releaseDir":"app/build/outputs/apk/universalGms/release/","artifactFile":"vivi.apk","cache_read_only":false},{"flavor":"foss","name":"Universal FOSS","task":"assembleUniversalFossRelease","releaseDir":"app/build/outputs/apk/universalFoss/release/","artifactFile":"izzydroid-universal-foss-release.apk","cache_read_only":true}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo "build_foss=false" >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"flavor":"gms","name":"Universal GMS","task":"assembleUniversalGmsRelease","releaseDir":"app/build/outputs/apk/universalGms/release/","artifactFile":"vivi.apk","cache_read_only":false}]}' >> "$GITHUB_OUTPUT"
+          fi
+
+  build_apks:
+    name: Build & Sign (${{ matrix.name }})
     needs: check_version
     if: needs.check_version.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.check_version.outputs.matrix) }}
 
     steps:
       - name: Checkout Code
@@ -75,14 +96,10 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.x'
-
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
+          cache-read-only: ${{ matrix.cache_read_only }}
           cache-cleanup: on-success
 
       - name: Setup FFTW for Android
@@ -104,41 +121,63 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Build Universal FOSS & GMS Release APKs
+      - name: Build Release APK
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           VIVI_GITHUB_CLIENT_ID: ${{ secrets.VIVI_GITHUB_CLIENT_ID }}
           VIVI_GITHUB_CLIENT_SECRET: ${{ secrets.VIVI_GITHUB_CLIENT_SECRET }}
-        run: ./gradlew assembleUniversalFossRelease assembleUniversalGmsRelease -PbetaVersionName="b${{ needs.check_version.outputs.version_name }}" --console=plain --warning-mode summary -x lint -x lintVitalAnalyzeRelease --max-workers=4
+        run: ./gradlew ${{ matrix.task }} -PbetaVersionName="b${{ needs.check_version.outputs.version_name }}" --console=plain --warning-mode summary -x lint -x lintVitalAnalyzeRelease --max-workers=4
 
-      - name: Sign Universal FOSS APK
-        id: sign_foss
+      - name: Sign APK
+        id: sign_apk
         uses: ilharp/sign-android-release@v2.0.0
         with:
-          releaseDir: app/build/outputs/apk/universalFoss/release/
+          releaseDir: ${{ matrix.releaseDir }}
           signingKey: ${{ secrets.KEYSTORE }}
           keyAlias: ${{ secrets.KEY_ALIAS }}
           keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
           buildToolsVersion: 35.0.0
 
-      - name: Sign Universal GMS APK
-        id: sign_gms
-        uses: ilharp/sign-android-release@v2.0.0
-        with:
-          releaseDir: app/build/outputs/apk/universalGms/release/
-          signingKey: ${{ secrets.KEYSTORE }}
-          keyAlias: ${{ secrets.KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-          buildToolsVersion: 35.0.0
-
-      - name: Stage Release APKs
+      - name: Stage Artifact
         run: |
-          mkdir -p release_assets
-          cp "${{ steps.sign_foss.outputs.signedFile }}" release_assets/izzydroid-universal-foss-release.apk
-          cp "${{ steps.sign_gms.outputs.signedFile }}" release_assets/vivi.apk
+          mkdir -p staged_artifact
+          cp "${{ steps.sign_apk.outputs.signedFile }}" staged_artifact/${{ matrix.artifactFile }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.flavor }}
+          path: staged_artifact/${{ matrix.artifactFile }}
+          retention-days: 1
+
+  publish_release:
+    name: Publish Beta Release
+    needs: [check_version, build_apks]
+    if: needs.check_version.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Download FOSS APK
+        if: needs.check_version.outputs.build_foss == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: apk-foss
+          path: release_assets
+
+      - name: Download GMS APK
+        uses: actions/download-artifact@v4
+        with:
+          name: apk-gms
+          path: release_assets
 
       - name: Generate changelog.json
         env:
