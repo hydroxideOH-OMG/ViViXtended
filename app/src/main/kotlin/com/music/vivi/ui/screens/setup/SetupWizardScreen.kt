@@ -8,6 +8,7 @@
 package com.music.vivi.ui.screens.setup
 
 import com.music.vivi.constants.AppRepository
+import com.music.vivi.ui.theme.LocalPureBlack
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1405,7 +1406,9 @@ fun SetupWizardScreen(
 
         ModalBottomSheet(
             onDismissRequest = { showLanguage = false },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier

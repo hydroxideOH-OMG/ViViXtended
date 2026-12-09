@@ -50,10 +50,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.music.vivi.R
-import com.music.vivi.constants.PureBlackKey
+import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.utils.listItemShape
-import com.music.vivi.utils.rememberPreference
 
 /**
  * Clean Material 3 Expressive modal bottom sheet picker used across Settings.
@@ -71,27 +70,24 @@ fun <T> EnumDialog(
     valueText: @Composable (T) -> String,
     valueDescription: (@Composable (T) -> String)? = null,
 ) {
-    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
+    val isPureBlack = LocalPureBlack.current
     val reducedMotion = rememberReducedMotion()
     val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val sheetContainerColor = if (pureBlack) {
-        Color(0xFF0E0E0E)
+    val sheetContainerColor = if (isPureBlack) {
+        Color.Black
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow
     }
-    val itemBaseColor = if (pureBlack) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    val itemBaseColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = sheetContainerColor,
+        tonalElevation = 0.dp,
         dragHandle = {
             Box(
                 modifier = Modifier

@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -50,16 +50,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.vivi.R
-import com.music.vivi.constants.PureBlackKey
 import com.music.vivi.ui.screens.settings.pendingSettingHighlightRes
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.utils.listItemShape
-import com.music.vivi.utils.rememberPreference
 import kotlinx.coroutines.delay
 
 /**
- * Material 3 Expressive segmented settings group with Pure Black OLED awareness,
- * expressive tonal icon containers, spring press feedback, and search highlight pulse.
+ * Material 3 Expressive segmented settings group with circular high-contrast tonal icon
+ * containers, spring press feedback, and search highlight pulse.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,14 +67,9 @@ fun ExpressiveSettingGroup(
     modifier: Modifier = Modifier,
     itemMinHeight: Dp? = null,
 ) {
-    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
     val reducedMotion = rememberReducedMotion()
     val haptic = LocalHapticFeedback.current
-    val baseContainerColor = if (pureBlack) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    val baseContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -164,14 +157,14 @@ fun ExpressiveSettingGroup(
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .clip(item.iconShape ?: RoundedCornerShape(13.dp))
+                                            .clip(item.iconShape ?: CircleShape)
                                             .background(
                                                 if (!item.enabled) {
                                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                                                 } else if (item.isHighlighted) {
-                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                    MaterialTheme.colorScheme.primaryContainer
                                                 } else {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                                    MaterialTheme.colorScheme.secondaryContainer
                                                 }
                                             ),
                                         contentAlignment = Alignment.Center,
@@ -179,11 +172,13 @@ fun ExpressiveSettingGroup(
                                         Icon(
                                             painter = icon,
                                             contentDescription = null,
-                                            modifier = Modifier.size(21.dp),
+                                            modifier = Modifier.size(20.dp),
                                             tint = if (!item.enabled) {
                                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                            } else {
+                                            } else if (item.isHighlighted) {
                                                 MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
                                             }
                                         )
                                     }
@@ -193,7 +188,7 @@ fun ExpressiveSettingGroup(
                                         contentDescription = null,
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .clip(item.iconShape ?: RoundedCornerShape(12.dp)),
+                                            .clip(item.iconShape ?: CircleShape),
                                         contentScale = ContentScale.Crop
                                     )
                                 }

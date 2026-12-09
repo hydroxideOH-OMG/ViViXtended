@@ -5,6 +5,8 @@
 
 package com.music.vivi.ui.screens.settings.integrations
 
+import androidx.compose.ui.graphics.Color
+import com.music.vivi.ui.theme.LocalPureBlack
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -180,7 +182,7 @@ fun LastFMSettings(
                 }
             },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
         ) {
             Column(
@@ -957,7 +959,7 @@ fun LastFMSettings(
         ModalBottomSheet(
             onDismissRequest = { showInfoSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
         ) {
             Column(

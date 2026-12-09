@@ -277,11 +277,7 @@ fun PlayerMenu(
                         bottomStart = 20.dp,
                         bottomEnd = 20.dp
                     ),
-                    color = if (LocalPureBlack.current) {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(

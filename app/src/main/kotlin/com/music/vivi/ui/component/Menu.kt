@@ -39,7 +39,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.ui.utils.rememberReducedMotion
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -49,7 +48,6 @@ fun Material3MenuGroup(
     expressive: Boolean = true
 ) {
     if (items.isEmpty()) return
-    val isPureBlack = LocalPureBlack.current
     val reducedMotion = rememberReducedMotion()
     val motionScheme = MaterialTheme.motionScheme
 
@@ -83,7 +81,6 @@ fun Material3MenuGroup(
                 val targetContainer = when {
                     item.isHighlighted -> MaterialTheme.colorScheme.primaryContainer
                     item.isSelected -> MaterialTheme.colorScheme.secondaryContainer
-                    isPureBlack -> MaterialTheme.colorScheme.surfaceContainerLow
                     else -> MaterialTheme.colorScheme.surfaceContainer
                 }
                 val targetContent = when {

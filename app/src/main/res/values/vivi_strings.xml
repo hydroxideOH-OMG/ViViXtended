@@ -1476,11 +1476,15 @@
     <string name="mini_player_morphing_artwork_desc">Smoothly morph album art through expressive shapes while playing</string>
     <string name="mini_player_buttons_section">Mini player buttons</string>
     <string name="mini_player_btn_previous">Previous track</string>
+    <string name="mini_player_btn_play_pause">Play / Pause</string>
+    <string name="mini_player_btn_play_pause_desc">Show a play/pause button alongside tappable artwork</string>
     <string name="mini_player_btn_next">Next track</string>
     <string name="mini_player_btn_favorite">Favorite</string>
     <string name="mini_player_btn_cast">Cast</string>
     <string name="mini_player_btn_output">Audio output</string>
     <string name="mini_player_btn_add_to_playlist">Add to playlist</string>
+    <string name="mini_player_reorder_buttons">Reorder buttons</string>
+    <string name="mini_player_reorder_buttons_desc">Drag handles to arrange the button order on the mini player</string>
     <string name="mini_player_live_preview">Live preview</string>
     <string name="pill_top_bar">Floating pill top bar</string>
     <string name="pill_top_bar_desc">Show a floating pill title and circular action buttons across Home, Search, and Library</string>

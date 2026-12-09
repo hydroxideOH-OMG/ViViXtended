@@ -335,6 +335,7 @@ fun LibraryMixScreen(
             sheetState = importSheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
             dragHandle = {
                 BottomSheetDefaults.DragHandle(
                     width = 36.dp,

@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens
 
+import com.music.vivi.ui.theme.LocalPureBlack
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -2317,7 +2318,8 @@ private fun UserActionBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner),
-        containerColor = scheme.surfaceContainerLow,
+        containerColor = if (LocalPureBlack.current) Color.Black else scheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(

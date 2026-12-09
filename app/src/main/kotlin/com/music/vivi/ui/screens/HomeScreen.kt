@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -61,13 +62,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.CarouselItemInfo
+import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
@@ -77,7 +82,6 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.material3.Text
-import androidx.compose.material3.carousel.HorizontalUncontainedCarousel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,10 +93,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -107,8 +107,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import com.music.vivi.ui.component.ExpressivePagerIndicator
-import com.music.vivi.ui.utils.rememberReducedMotion
-import kotlin.math.absoluteValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
@@ -226,10 +224,10 @@ private fun homeCarouselContentPadding(): PaddingValues =
 @Composable
 fun DailyDiscoverCard(
     dailyDiscover: com.music.vivi.viewmodels.DailyDiscoverItem,
+    carouselItemInfo: CarouselItemInfo,
     onClick: () -> Unit,
     navController: NavController,
     modifier: Modifier = Modifier,
-    pageOffset: Float = 0f,
     isActive: Boolean = false,
     isPlaying: Boolean = false,
 ) {
@@ -237,22 +235,9 @@ fun DailyDiscoverCard(
     val playCount by database.getLifetimePlayCount(dailyDiscover.recommendation.id).collectAsState(initial = 0)
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
-    val reducedMotion = rememberReducedMotion()
 
     val song = dailyDiscover.recommendation as? SongItem
     val playsString = stringResource(R.string.plays)
-    val cardInteractionSource = remember { MutableInteractionSource() }
-    val isPressed by cardInteractionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && !reducedMotion) 0.97f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "daily_discover_press_scale",
-    )
-    val playButtonCorner by animateDpAsState(
-        targetValue = if (isActive && isPlaying) 14.dp else 24.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "daily_discover_play_corner",
-    )
     val playButtonContainer by animateColorAsState(
         targetValue = if (isActive) {
             MaterialTheme.colorScheme.primary
@@ -272,19 +257,39 @@ fun DailyDiscoverCard(
         label = "daily_discover_play_fg",
     )
 
-    val cardShape = RoundedCornerShape(28.dp)
+    val messages = remember {
+        listOf(
+            R.string.daily_discover_sounds_like,
+            R.string.daily_discover_because_you_listen_to,
+            R.string.daily_discover_similar_to,
+            R.string.daily_discover_based_on,
+            R.string.daily_discover_for_fans_of
+        )
+    }
+    val messageRes = remember(dailyDiscover.seed.id) {
+        messages[kotlin.math.abs(dailyDiscover.seed.id.hashCode()) % messages.size]
+    }
+    val reasonText = stringResource(
+        messageRes,
+        dailyDiscover.seed.artists.joinToString(", ") { it.name }
+            .ifBlank { dailyDiscover.seed.title }
+    )
 
-    Card(
+    // Compute overlay opacity in draw phase so side peeking slots show pure unobstructed artwork.
+    val overlayAlpha: () -> Float = {
+        val range = carouselItemInfo.maxSize - carouselItemInfo.minSize
+        val focusFraction = if (range <= 1f) {
+            1f
+        } else {
+            ((carouselItemInfo.size - carouselItemInfo.minSize) / range).coerceIn(0f, 1f)
+        }
+        ((focusFraction - 0.55f) / 0.45f).coerceIn(0f, 1f)
+    }
+
+    Box(
         modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .combinedClickable(
-                interactionSource = cardInteractionSource,
-                indication = null,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
@@ -302,203 +307,137 @@ fun DailyDiscoverCard(
                     }
                 }
             ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isActive) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-            } else {
-                Color.White.copy(alpha = 0.14f)
-            },
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        shape = cardShape,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            var currentThumbnailUrl by remember(dailyDiscover.recommendation.thumbnail) {
-                mutableStateOf(dailyDiscover.recommendation.thumbnail?.resize(1200, 1200))
-            }
+        var currentThumbnailUrl by remember(dailyDiscover.recommendation.thumbnail) {
+            mutableStateOf(dailyDiscover.recommendation.thumbnail?.resize(1200, 1200))
+        }
 
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(currentThumbnailUrl)
-                    .crossfade(true)
-                    .build(),
-                onError = {
-                    val url = currentThumbnailUrl
-                    if (url != null && url.contains("maxresdefault.jpg")) {
-                        currentThumbnailUrl = url.replace("maxresdefault.jpg", "hqdefault.jpg")
+        AsyncImage(
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(currentThumbnailUrl)
+                .crossfade(true)
+                .build(),
+            onError = {
+                val url = currentThumbnailUrl
+                if (url != null && url.contains("maxresdefault.jpg")) {
+                    currentThumbnailUrl = url.replace("maxresdefault.jpg", "hqdefault.jpg")
+                }
+            },
+            contentDescription = dailyDiscover.recommendation.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = overlayAlpha() }
+                .background(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.44f to Color.Transparent,
+                            0.72f to Color.Black.copy(alpha = 0.52f),
+                            1.0f to Color.Black.copy(alpha = 0.84f),
+                        )
+                    )
+                )
+        )
+
+        if (song != null) {
+            IconButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    menuState.show {
+                        YouTubeSongMenu(
+                            song = song,
+                            navController = navController,
+                            onDismiss = { menuState.dismiss() }
+                        )
                     }
                 },
-                contentDescription = dailyDiscover.recommendation.title,
-                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        if (!reducedMotion) {
-                            scaleX = 1.12f
-                            scaleY = 1.12f
-                            translationX = pageOffset * 48f
-                        }
-                    }
-            )
-
-            // Multi-stop atmospheric scrim preserves vibrant artwork while ensuring effortless legibility
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.42f),
-                                0.32f to Color.Transparent,
-                                0.58f to Color.Black.copy(alpha = 0.38f),
-                                0.82f to Color.Black.copy(alpha = 0.78f),
-                                1.0f to Color.Black.copy(alpha = 0.92f),
-                            )
-                        )
-                    )
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .graphicsLayer { alpha = overlayAlpha() },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.32f),
+                    contentColor = Color.White,
+                ),
             ) {
-                // Top row: Frosted discovery seed pill + Quick overflow menu button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val messages = listOf(
-                        R.string.daily_discover_sounds_like,
-                        R.string.daily_discover_because_you_listen_to,
-                        R.string.daily_discover_similar_to,
-                        R.string.daily_discover_based_on,
-                        R.string.daily_discover_for_fans_of
+                Icon(
+                    painter = painterResource(R.drawable.more_vert),
+                    contentDescription = stringResource(R.string.more_options),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .graphicsLayer { alpha = overlayAlpha() }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = reasonText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = dailyDiscover.recommendation.title,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = buildString {
+                    append((dailyDiscover.recommendation as? SongItem)?.artists?.joinToString(", ") { it.name } ?: "")
+                    if (playCount > 0) {
+                        append(" • $playCount $playsString")
+                    }
+                }
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.84f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    val messageRes = remember(dailyDiscover.seed.id) {
-                        messages[kotlin.math.abs(dailyDiscover.seed.id.hashCode()) % messages.size]
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.52f),
-                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.weight(1f, fill = false),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.sparks),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = stringResource(
-                                    messageRes,
-                                    dailyDiscover.seed.artists.joinToString(", ") { it.name }
-                                        .ifBlank { dailyDiscover.seed.title }
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.92f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    if (song != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                menuState.show {
-                                    YouTubeSongMenu(
-                                        song = song,
-                                        navController = navController,
-                                        onDismiss = { menuState.dismiss() }
-                                    )
-                                }
-                            },
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.48f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = stringResource(R.string.more_options),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
                 }
+            }
 
-                // Bottom row: Track title + artist metadata + morphing M3E Play/Pause button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = dailyDiscover.recommendation.title,
-                            style = MaterialTheme.typography.titleLargeEmphasized,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = buildString {
-                                append((dailyDiscover.recommendation as? SongItem)?.artists?.joinToString(", ") { it.name } ?: "")
-                                if (playCount > 0) {
-                                    append(" • $playCount $playsString")
-                                }
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.80f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onClick()
-                        },
-                        shape = RoundedCornerShape(playButtonCorner),
-                        color = playButtonContainer,
-                        contentColor = playButtonContent,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(
-                                    if (isActive && isPlaying) R.drawable.pause else R.drawable.play
-                                ),
-                                contentDescription = stringResource(
-                                    if (isActive && isPlaying) R.string.pause else R.string.play
-                                ),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                }
+            FilledIconButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = playButtonContainer,
+                    contentColor = playButtonContent,
+                ),
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (isActive && isPlaying) R.drawable.pause else R.drawable.play
+                    ),
+                    contentDescription = stringResource(
+                        if (isActive && isPlaying) R.string.pause else R.string.play
+                    ),
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }
@@ -1522,80 +1461,48 @@ fun HomeScreen(
                                     )
                                 }
                                 item(key = "daily_discover_content") {
-                                    val reducedMotion = rememberReducedMotion()
-                                    val dailyPagerState = rememberPagerState(pageCount = { discoverList.size })
-                                    var lastSettledPage by remember { mutableStateOf(dailyPagerState.settledPage) }
+                                    val carouselState = rememberCarouselState { discoverList.size }
 
-                                    LaunchedEffect(dailyPagerState.settledPage) {
-                                        if (dailyPagerState.settledPage != lastSettledPage) {
-                                            lastSettledPage = dailyPagerState.settledPage
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                    }
-
-                                    Column(
+                                    HorizontalCenteredHeroCarousel(
+                                        state = carouselState,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .wrapContentHeight()
                                             .animateItem(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        HorizontalPager(
-                                            state = dailyPagerState,
-                                            contentPadding = PaddingValues(horizontal = 24.dp),
-                                            pageSpacing = 12.dp,
-                                            beyondViewportPageCount = 1,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(228.dp),
-                                        ) { page ->
-                                            val item = discoverList[page]
-                                            val rawOffset = (dailyPagerState.currentPage - page) + dailyPagerState.currentPageOffsetFraction
-                                            val absOffset = rawOffset.absoluteValue.coerceIn(0f, 1f)
-                                            val focusedFraction = 1f - absOffset
-                                            val isCardActive = item.recommendation.id == mediaMetadata?.id
+                                        itemSpacing = 8.dp,
+                                        flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(state = carouselState),
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                    ) { index ->
+                                        val item = discoverList[index]
+                                        val isCardActive = item.recommendation.id == mediaMetadata?.id
 
-                                            DailyDiscoverCard(
-                                                dailyDiscover = item,
-                                                pageOffset = rawOffset.coerceIn(-1f, 1f),
-                                                isActive = isCardActive,
-                                                isPlaying = isCardActive && isPlaying,
-                                                onClick = {
-                                                    if (isCardActive) {
-                                                        playerConnection.togglePlayPause()
-                                                    } else {
-                                                        val song = item.recommendation as? SongItem
-                                                        val media = song?.toMediaMetadata()
-                                                        if (media != null) {
-                                                            playerConnection.playQueue(
-                                                                YouTubeQueue(
-                                                                    song.endpoint ?: WatchEndpoint(videoId = song.id),
-                                                                    media
-                                                                )
+                                        DailyDiscoverCard(
+                                            dailyDiscover = item,
+                                            carouselItemInfo = carouselItemInfo,
+                                            isActive = isCardActive,
+                                            isPlaying = isCardActive && isPlaying,
+                                            onClick = {
+                                                if (isCardActive) {
+                                                    playerConnection.togglePlayPause()
+                                                } else {
+                                                    val song = item.recommendation as? SongItem
+                                                    val media = song?.toMediaMetadata()
+                                                    if (media != null) {
+                                                        playerConnection.playQueue(
+                                                            YouTubeQueue(
+                                                                song.endpoint ?: WatchEndpoint(videoId = song.id),
+                                                                media
                                                             )
-                                                        }
+                                                        )
                                                     }
-                                                },
-                                                navController = navController,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .graphicsLayer {
-                                                        if (!reducedMotion) {
-                                                            val scale = lerp(0.92f, 1f, focusedFraction)
-                                                            scaleX = scale
-                                                            scaleY = scale
-                                                            alpha = lerp(0.76f, 1f, focusedFraction)
-                                                            translationY = lerp(6.dp.toPx(), 0f, focusedFraction)
-                                                        }
-                                                    },
-                                            )
-                                        }
-
-                                        if (dailyPagerState.pageCount > 1) {
-                                            ExpressivePagerIndicator(
-                                                pagerState = dailyPagerState,
-                                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                                            )
-                                        }
+                                                }
+                                            },
+                                            navController = navController,
+                                            modifier = Modifier
+                                                .height(236.dp)
+                                                .fillMaxWidth()
+                                                .maskClip(MaterialTheme.shapes.extraLarge),
+                                        )
                                     }
                                 }
                             }

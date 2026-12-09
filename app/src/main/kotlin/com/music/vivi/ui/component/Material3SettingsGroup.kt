@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -44,8 +45,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.music.vivi.constants.PureBlackKey
-import com.music.vivi.utils.rememberPreference
 
 /**
  * A Material 3 Expressive style settings group component
@@ -59,12 +58,7 @@ fun Material3SettingsGroup(
     items: List<Material3SettingsItem>,
     itemMinHeight: Dp? = null
 ) {
-    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
-    val cardColor = if (pureBlack) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Column(
         modifier = Modifier
@@ -151,18 +145,27 @@ internal fun Material3SettingsItemRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(item.iconShape ?: RoundedCornerShape(12.dp))
+                    .clip(item.iconShape ?: CircleShape)
                     .background(
-                        if (item.tintIcon) {
-                            MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (item.isHighlighted) 0.15f else 0.1f
-                            )
-                        } else {
+                        if (!item.tintIcon) {
                             androidx.compose.ui.graphics.Color.Transparent
+                        } else if (!item.enabled) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                        } else if (item.isHighlighted) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
                         }
                     ),
                 contentAlignment = Alignment.Center
             ) {
+                val resolvedIconTint = if (!item.enabled) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                } else if (item.isHighlighted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
                 if (item.showBadge) {
                     BadgedBox(
                         badge = {
@@ -175,13 +178,8 @@ internal fun Material3SettingsItemRow(
                             Icon(
                                 painter = icon,
                                 contentDescription = null,
-                                tint = if (!item.enabled)
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                else if (item.isHighlighted)
-                                    MaterialTheme.colorScheme.primary
-                                else
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                                modifier = Modifier.size(24.dp)
+                                tint = resolvedIconTint,
+                                modifier = Modifier.size(20.dp)
                             )
                         } else {
                             Image(
@@ -197,13 +195,8 @@ internal fun Material3SettingsItemRow(
                         Icon(
                             painter = icon,
                             contentDescription = null,
-                            tint = if (!item.enabled)
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else if (item.isHighlighted)
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                            modifier = Modifier.size(24.dp)
+                            tint = resolvedIconTint,
+                            modifier = Modifier.size(20.dp)
                         )
                     } else {
                         Image(
@@ -321,7 +314,7 @@ internal fun ExpressiveSettingsItemRow(
                     contentDescription = null,
                     modifier = Modifier
                         .size(24.dp)
-                        .clip(item.iconShape ?: RoundedCornerShape(6.dp)),
+                        .clip(item.iconShape ?: CircleShape),
                     contentScale = ContentScale.Crop
                 )
             }
