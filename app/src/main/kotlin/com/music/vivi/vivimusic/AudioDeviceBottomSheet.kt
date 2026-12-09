@@ -6,6 +6,7 @@
 
 package com.music.vivi.vivimusic
 
+import com.music.vivi.ui.theme.LocalPureBlack
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -306,7 +307,8 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = bottomSheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
         modifier = modifier
     ) {
         val scrollState = rememberScrollState()

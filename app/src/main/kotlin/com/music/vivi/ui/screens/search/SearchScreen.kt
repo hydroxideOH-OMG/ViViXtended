@@ -679,7 +679,8 @@ fun SearchScreen(
             onDismissRequest = { showVoiceSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = if (LocalPureBlack.current) Color(0xFF0E0E0E) else MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),

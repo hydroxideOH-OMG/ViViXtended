@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.settings
 
+import com.music.vivi.ui.theme.LocalPureBlack
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -229,7 +230,8 @@ fun LyricsSettings(
             onDismissRequest = { showProviderPrioritySheet = false },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = if (pureBlack) Color(0xFF0E0E0E) else MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -254,7 +256,7 @@ fun LyricsSettings(
 
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = if (pureBlack) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(340.dp),

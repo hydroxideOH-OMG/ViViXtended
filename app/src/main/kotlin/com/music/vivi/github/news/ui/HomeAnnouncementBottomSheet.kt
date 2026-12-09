@@ -4,6 +4,8 @@
  */
 package com.music.vivi.github.news.ui
 
+import androidx.compose.ui.graphics.Color
+import com.music.vivi.ui.theme.LocalPureBlack
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +81,8 @@ fun HomeAnnouncementBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
         dragHandle = {
             Surface(
                 modifier = Modifier.padding(vertical = 10.dp),

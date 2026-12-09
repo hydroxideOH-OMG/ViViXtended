@@ -562,6 +562,33 @@ val MiniPlayerShowFavoriteKey = booleanPreferencesKey("miniPlayerShowFavorite")
 val MiniPlayerShowCastKey = booleanPreferencesKey("miniPlayerShowCast")
 val MiniPlayerShowOutputKey = booleanPreferencesKey("miniPlayerShowOutput")
 val MiniPlayerShowAddToPlaylistKey = booleanPreferencesKey("miniPlayerShowAddToPlaylist")
+val MiniPlayerShowPlayPauseKey = booleanPreferencesKey("miniPlayerShowPlayPause")
+val MiniPlayerButtonOrderKey = stringPreferencesKey("miniPlayerButtonOrder")
+
+enum class MiniPlayerActionButton(val key: String) {
+    CAST("cast"),
+    OUTPUT("output"),
+    ADD_TO_PLAYLIST("add_to_playlist"),
+    PREVIOUS("previous"),
+    PLAY_PAUSE("play_pause"),
+    NEXT("next"),
+    FAVORITE("favorite"),
+}
+
+val DefaultMiniPlayerButtonOrder: String =
+    MiniPlayerActionButton.entries.joinToString(",") { it.key }
+
+fun parseMiniPlayerButtonOrder(raw: String): List<MiniPlayerActionButton> {
+    val byKey = MiniPlayerActionButton.entries.associateBy { it.key }
+    val parsed = raw.split(",")
+        .mapNotNull { byKey[it.trim()] }
+        .distinct()
+    val missing = MiniPlayerActionButton.entries.filter { it !in parsed }
+    return parsed + missing
+}
+
+fun serializeMiniPlayerButtonOrder(order: List<MiniPlayerActionButton>): String =
+    order.distinct().joinToString(",") { it.key }
 val ShowLyricsKey = booleanPreferencesKey("showLyrics")
 val SwipeLyricsKey = booleanPreferencesKey("swipeLyrics")
 val EnableLyricsThumbnailPlayPauseKey = booleanPreferencesKey("enableLyricsThumbnailPlayPause")

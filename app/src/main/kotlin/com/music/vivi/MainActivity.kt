@@ -1733,21 +1733,21 @@ private fun FloatingPillTopBar(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
-    val pillColor = if (pureBlack) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    val pillColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val pillContentColor = MaterialTheme.colorScheme.onSurface
     val pillIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val actionCount = 2 + (if (showHistoryButton) 1 else 0) + (if (listenTogetherInTopBar) 1 else 0)
+    val buttonSize = if (actionCount >= 4) 44.dp else 48.dp
+    val barSpacing = if (actionCount >= 4) 6.dp else 8.dp
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(barSpacing),
     ) {
         Surface(
             shape = CircleShape,
@@ -1756,10 +1756,19 @@ private fun FloatingPillTopBar(
                 .weight(1f)
                 .height(48.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.padding(horizontal = 20.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(start = 10.dp, end = 16.dp),
             ) {
+                Image(
+                    painter = painterResource(R.drawable.icon),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLargeEmphasized,
@@ -1778,14 +1787,14 @@ private fun FloatingPillTopBar(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onNavigate("history")
                 },
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(buttonSize),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = painterResource(R.drawable.music_history),
                         contentDescription = stringResource(R.string.history),
                         tint = pillIconColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
@@ -1796,21 +1805,38 @@ private fun FloatingPillTopBar(
             color = pillColor,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (listenTogetherInTopBar) {
-                    onNavigate("listen_together_from_topbar")
-                } else {
-                    onNavigate("stats")
-                }
+                onNavigate("stats")
             },
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(buttonSize),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    painter = painterResource(if (listenTogetherInTopBar) R.drawable.group_outlined else R.drawable.stats),
-                    contentDescription = stringResource(if (listenTogetherInTopBar) R.string.together else R.string.stats),
+                    painter = painterResource(R.drawable.stats),
+                    contentDescription = stringResource(R.string.stats),
                     tint = pillIconColor,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(21.dp),
                 )
+            }
+        }
+
+        if (listenTogetherInTopBar) {
+            Surface(
+                shape = CircleShape,
+                color = pillColor,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onNavigate("listen_together_from_topbar")
+                },
+                modifier = Modifier.size(buttonSize),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.group_outlined),
+                        contentDescription = stringResource(R.string.together),
+                        tint = pillIconColor,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
             }
         }
 
@@ -1827,39 +1853,27 @@ private fun FloatingPillTopBar(
                         onNavigate("settings")
                     }
                 },
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(buttonSize),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (!accountImageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = accountImageUrl,
-                            contentDescription = stringResource(R.string.account),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape),
-                        )
-                    } else if (accountName.isNotBlank()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = accountName.trim().first().uppercase(),
-                                    style = MaterialTheme.typography.labelLargeEmphasized,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
+                    BadgedBox(badge = {}) {
+                        if (accountImageUrl != null) {
+                            AsyncImage(
+                                model = accountImageUrl,
+                                contentDescription = stringResource(R.string.account),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.settings),
+                                contentDescription = stringResource(R.string.settings),
+                                tint = pillIconColor,
+                                modifier = Modifier.size(21.dp),
+                            )
                         }
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.settings),
-                            contentDescription = stringResource(R.string.settings),
-                            tint = pillIconColor,
-                            modifier = Modifier.size(22.dp),
-                        )
                     }
                 }
             }

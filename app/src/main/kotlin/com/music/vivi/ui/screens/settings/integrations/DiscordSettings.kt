@@ -5,6 +5,8 @@
 
 package com.music.vivi.ui.screens.settings.integrations
 
+import androidx.compose.ui.graphics.Color
+import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.constants.AppRepository
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -230,7 +232,7 @@ fun DiscordSettings(
         ModalBottomSheet(
             onDismissRequest = { if (!isVerifying) showTokenDialog = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
         ) {
             Column(
@@ -385,7 +387,7 @@ fun DiscordSettings(
         ModalBottomSheet(
             onDismissRequest = { showInfoSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (LocalPureBlack.current) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
         ) {
             Column(

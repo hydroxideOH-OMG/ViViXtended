@@ -502,11 +502,7 @@ fun ExpressiveMenuHeaderCard(
 ) {
     Surface(
         shape = shape,
-        color = if (LocalPureBlack.current) {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(

@@ -8,6 +8,8 @@
 package com.music.vivi.ui.player
 
 import android.content.res.Configuration
+import android.graphics.Path as AndroidPath
+import android.graphics.PathMeasure
 import android.os.Build
 import androidx.core.net.toUri
 import com.music.vivi.ui.player.backdrop.PlayerBlurBackdrop
@@ -82,6 +84,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -120,7 +124,10 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import com.music.vivi.constants.DefaultMiniPlayerButtonOrder
+import com.music.vivi.constants.MiniPlayerActionButton
 import com.music.vivi.constants.MiniPlayerBackgroundStyleKey
+import com.music.vivi.constants.MiniPlayerButtonOrderKey
 import com.music.vivi.constants.MiniPlayerHeight
 import com.music.vivi.constants.MiniPlayerMorphingArtworkKey
 import com.music.vivi.constants.MiniPlayerShowAddToPlaylistKey
@@ -128,6 +135,7 @@ import com.music.vivi.constants.MiniPlayerShowCastKey
 import com.music.vivi.constants.MiniPlayerShowFavoriteKey
 import com.music.vivi.constants.MiniPlayerShowNextKey
 import com.music.vivi.constants.MiniPlayerShowOutputKey
+import com.music.vivi.constants.MiniPlayerShowPlayPauseKey
 import com.music.vivi.constants.MiniPlayerShowPreviousKey
 import com.music.vivi.constants.PlayerBackgroundStyle
 import com.music.vivi.constants.PureBlackMiniPlayerKey
@@ -136,6 +144,7 @@ import com.music.vivi.constants.SwipeThumbnailKey
 import com.music.vivi.constants.ThumbnailCornerRadius
 import com.music.vivi.constants.UseAppleMiniPlayerKey
 import com.music.vivi.constants.UseNewMiniPlayerDesignKey
+import com.music.vivi.constants.parseMiniPlayerButtonOrder
 import com.music.vivi.db.entities.ArtistEntity
 import com.music.vivi.listentogether.ListenTogetherManager
 import com.music.vivi.models.MediaMetadata
@@ -143,6 +152,7 @@ import com.music.vivi.playback.CastConnectionHandler
 import com.music.vivi.playback.PlayerConnection
 import com.music.vivi.ui.component.CastButton
 import com.music.vivi.ui.component.rememberMorphingArtworkShape
+import com.music.vivi.ui.component.rememberMorphingArtworkState
 import com.music.vivi.ui.menu.AddToPlaylistDialog
 import com.music.vivi.ui.screens.settings.DarkMode
 import com.music.vivi.ui.theme.PlayerColorExtractor
@@ -263,11 +273,16 @@ private fun NewMiniPlayer(
     // Mini Player customization preferences
     val morphingArtwork by rememberPreference(MiniPlayerMorphingArtworkKey, defaultValue = false)
     val showPreviousBtn by rememberPreference(MiniPlayerShowPreviousKey, defaultValue = false)
+    val showPlayPauseBtn by rememberPreference(MiniPlayerShowPlayPauseKey, defaultValue = false)
     val showNextBtn by rememberPreference(MiniPlayerShowNextKey, defaultValue = true)
     val showFavoriteBtn by rememberPreference(MiniPlayerShowFavoriteKey, defaultValue = true)
     val showCastBtn by rememberPreference(MiniPlayerShowCastKey, defaultValue = false)
     val showOutputBtn by rememberPreference(MiniPlayerShowOutputKey, defaultValue = false)
     val showAddToPlaylistBtn by rememberPreference(MiniPlayerShowAddToPlaylistKey, defaultValue = false)
+    val buttonOrderRaw by rememberPreference(MiniPlayerButtonOrderKey, defaultValue = DefaultMiniPlayerButtonOrder)
+    val castIsPlaying by castHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
+    val effectiveIsPlaying = if (isCasting) castIsPlaying else isPlaying
+    val isMuted by playerConnection.isMuted.collectAsState()
 
     // Swipe settings
     val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
@@ -386,12 +401,66 @@ private fun NewMiniPlayer(
                 } else baseModifier
             }
     ) {
+        val orderedVisibleButtons = remember(
+            buttonOrderRaw,
+            showCastBtn,
+            isCasting,
+            showOutputBtn,
+            showAddToPlaylistBtn,
+            showPreviousBtn,
+            showPlayPauseBtn,
+            showNextBtn,
+            showFavoriteBtn,
+            mediaMetadata,
+        ) {
+            parseMiniPlayerButtonOrder(buttonOrderRaw).filter { button ->
+                when (button) {
+                    MiniPlayerActionButton.CAST -> showCastBtn || isCasting
+                    MiniPlayerActionButton.OUTPUT -> showOutputBtn
+                    MiniPlayerActionButton.ADD_TO_PLAYLIST -> showAddToPlaylistBtn && mediaMetadata != null
+                    MiniPlayerActionButton.PREVIOUS -> showPreviousBtn
+                    MiniPlayerActionButton.PLAY_PAUSE -> showPlayPauseBtn
+                    MiniPlayerActionButton.NEXT -> showNextBtn
+                    MiniPlayerActionButton.FAVORITE -> showFavoriteBtn && mediaMetadata != null
+                }
+            }
+        }
+        val visibleActionCount = orderedVisibleButtons.size
+        val actionBtnSize = if (visibleActionCount >= 4) 36.dp else 40.dp
+        val actionIconSize = if (visibleActionCount >= 4) 18.dp else 20.dp
+        val actionSpacing = if (visibleActionCount >= 4) 5.dp else 6.dp
+        // Concentric end inset: (64dp height - buttonSize) / 2 so outer CircleShape cap is symmetric with circular buttons
+        val trailingEndPadding = if (visibleActionCount >= 4) 14.dp else 12.dp
+
+        val secondaryBtnBg = if (isDynamicBackground) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        }
+        val secondaryBtnIcon = MaterialTheme.colorScheme.onSecondaryContainer
+        val primaryBtnBg = if (isDynamicBackground) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        }
+        val primaryBtnIcon = MaterialTheme.colorScheme.onPrimaryContainer
+        val disabledBtnBg = if (isDynamicBackground) {
+            Color.White.copy(alpha = 0.10f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+        }
+        val disabledBtnIcon = if (isDynamicBackground) {
+            Color.White.copy(alpha = 0.38f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        }
+
         Box(
             modifier = Modifier
                 .then(if (isTabletLandscape) Modifier.width(500.dp).align(Alignment.Center) else Modifier.fillMaxWidth())
                 .height(64.dp)
                 .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                .clip(RoundedCornerShape(32.dp))
+                .clip(CircleShape)
                 .then(
                     if (isFrosted) {
                         val blurStyle = remember(backgroundColor) {
@@ -406,7 +475,7 @@ private fun NewMiniPlayer(
                         Modifier.background(color = backgroundColor)
                     }
                 )
-                .border(1.dp, outlineColor.copy(alpha = 0.3f), RoundedCornerShape(32.dp))
+                .border(1.dp, outlineColor.copy(alpha = 0.28f), CircleShape)
         ) {
             // Background Layers
             if (!isFrosted) {
@@ -420,9 +489,11 @@ private fun NewMiniPlayer(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 8.dp, end = trailingEndPadding, top = 8.dp, bottom = 8.dp),
             ) {
-                // Play button with progress & optional morphing artwork - isolated composable
+                // Play button with synchronized progress & optional morphing artwork
                 NewMiniPlayerPlayButton(
                     progressState = progressState,
                     playbackState = playbackState,
@@ -446,132 +517,168 @@ private fun NewMiniPlayer(
                     modifier = Modifier.weight(1f)
                 )
 
-                val visibleActionCount =
-                    (if (showCastBtn || isCasting) 1 else 0) +
-                    (if (showOutputBtn) 1 else 0) +
-                    (if (showAddToPlaylistBtn && mediaMetadata != null) 1 else 0) +
-                    (if (showPreviousBtn) 1 else 0) +
-                    (if (showNextBtn) 1 else 0) +
-                    (if (showFavoriteBtn && mediaMetadata != null) 1 else 0)
-
                 if (visibleActionCount > 0) {
-                    val actionBtnSize = if (visibleActionCount >= 4) 34.dp else 38.dp
-                    val actionIconSize = if (visibleActionCount >= 4) 18.dp else 20.dp
-                    val actionSpacing = if (visibleActionCount >= 4) 4.dp else 6.dp
-
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                     ) {
-                        if (showCastBtn || isCasting) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(actionBtnSize)
-                                    .clip(CircleShape)
-                                    .background(color = primaryColor.copy(alpha = if (isCasting) 0.2f else 0.1f)),
-                            ) {
-                                CastButton(
-                                    modifier = Modifier.size(actionIconSize),
-                                    tintColor = primaryColor,
-                                )
-                            }
-                        }
-
-                        if (showOutputBtn) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(actionBtnSize)
-                                    .clip(CircleShape)
-                                    .background(color = primaryColor.copy(alpha = 0.1f))
-                                    .clickable { showAudioDeviceBottomSheet = true }
-                            ) {
-                                Icon(
-                                    painter = painterResource(if (isBluetoothConnected) R.drawable.bluetooth else R.drawable.speaker_apple),
-                                    contentDescription = stringResource(R.string.audio_devices),
-                                    tint = primaryColor,
-                                    modifier = Modifier.size(actionIconSize)
-                                )
-                            }
-                        }
-
-                        if (showAddToPlaylistBtn && mediaMetadata != null) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(actionBtnSize)
-                                    .clip(CircleShape)
-                                    .background(color = primaryColor.copy(alpha = 0.1f))
-                                    .clickable { showAddToPlaylistDialog = true }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.playlist_add),
-                                    contentDescription = stringResource(R.string.add_to_playlist),
-                                    tint = primaryColor,
-                                    modifier = Modifier.size(actionIconSize)
-                                )
-                            }
-                        }
-
-                        if (showPreviousBtn) {
-                            val previousEnabled = canSkipPrevious && !isListenTogetherGuest
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(actionBtnSize)
-                                    .clip(CircleShape)
-                                    .background(color = primaryColor.copy(alpha = if (previousEnabled) 0.1f else 0.04f))
-                                    .clickable(enabled = previousEnabled) {
-                                        if (!playerConnection.service.manualSkipToPreviousWithCrossfade()) {
-                                            playerConnection.seekToPrevious()
-                                        }
+                        orderedVisibleButtons.forEach { actionButton ->
+                            when (actionButton) {
+                                MiniPlayerActionButton.CAST -> {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(actionBtnSize)
+                                            .clip(CircleShape)
+                                            .background(color = if (isCasting) primaryBtnBg else secondaryBtnBg),
+                                    ) {
+                                        CastButton(
+                                            modifier = Modifier.size(actionIconSize),
+                                            tintColor = if (isCasting) primaryBtnIcon else secondaryBtnIcon,
+                                        )
                                     }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.skip_previous),
-                                    contentDescription = stringResource(R.string.mini_player_btn_previous),
-                                    tint = onSurfaceColor.copy(alpha = if (previousEnabled) 0.9f else 0.35f),
-                                    modifier = Modifier.size(actionIconSize)
-                                )
-                            }
-                        }
+                                }
 
-                        if (showNextBtn) {
-                            val nextEnabled = canSkipNext && !isListenTogetherGuest
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(actionBtnSize)
-                                    .clip(CircleShape)
-                                    .background(color = primaryColor.copy(alpha = if (nextEnabled) 0.1f else 0.04f))
-                                    .clickable(enabled = nextEnabled) {
-                                        if (!playerConnection.service.manualSkipToNextWithCrossfade()) {
-                                            playerConnection.seekToNext()
-                                        }
+                                MiniPlayerActionButton.OUTPUT -> {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(actionBtnSize)
+                                            .clip(CircleShape)
+                                            .background(color = if (isBluetoothConnected) primaryBtnBg else secondaryBtnBg)
+                                            .clickable { showAudioDeviceBottomSheet = true }
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(if (isBluetoothConnected) R.drawable.bluetooth else R.drawable.speaker_apple),
+                                            contentDescription = stringResource(R.string.audio_devices),
+                                            tint = if (isBluetoothConnected) primaryBtnIcon else secondaryBtnIcon,
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
                                     }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.skip_next),
-                                    contentDescription = stringResource(R.string.mini_player_btn_next),
-                                    tint = onSurfaceColor.copy(alpha = if (nextEnabled) 0.9f else 0.35f),
-                                    modifier = Modifier.size(actionIconSize)
-                                )
-                            }
-                        }
+                                }
 
-                        if (showFavoriteBtn) {
-                            mediaMetadata?.let {
-                                FavoriteButton(
-                                    songId = it.id,
-                                    onSurfaceColor = onSurfaceColor,
-                                    errorColor = errorColor,
-                                    outlineColor = outlineColor,
-                                    buttonSize = actionBtnSize,
-                                    iconSize = actionIconSize,
-                                )
+                                MiniPlayerActionButton.ADD_TO_PLAYLIST -> {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(actionBtnSize)
+                                            .clip(CircleShape)
+                                            .background(color = secondaryBtnBg)
+                                            .clickable { showAddToPlaylistDialog = true }
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.playlist_add),
+                                            contentDescription = stringResource(R.string.add_to_playlist),
+                                            tint = secondaryBtnIcon,
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
+                                    }
+                                }
+
+                                MiniPlayerActionButton.PREVIOUS -> {
+                                    val previousEnabled = canSkipPrevious && !isListenTogetherGuest
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(actionBtnSize)
+                                            .clip(CircleShape)
+                                            .background(color = if (previousEnabled) secondaryBtnBg else disabledBtnBg)
+                                            .clickable(enabled = previousEnabled) {
+                                                if (!playerConnection.service.manualSkipToPreviousWithCrossfade()) {
+                                                    playerConnection.seekToPrevious()
+                                                }
+                                            }
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.skip_previous),
+                                            contentDescription = stringResource(R.string.mini_player_btn_previous),
+                                            tint = if (previousEnabled) secondaryBtnIcon else disabledBtnIcon,
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
+                                    }
+                                }
+
+                                MiniPlayerActionButton.PLAY_PAUSE -> {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(actionBtnSize)
+                                            .clip(CircleShape)
+                                            .background(
+                                                color = if (effectiveIsPlaying && !isDynamicBackground) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    primaryBtnBg
+                                                }
+                                            )
+                                            .clickable {
+                                                if (isListenTogetherGuest) {
+                                                    playerConnection.toggleMute()
+                                                } else if (isCasting) {
+                                                    if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                                                } else if (playbackState == Player.STATE_ENDED) {
+                                                    playerConnection.player.seekTo(0, 0)
+                                                    playerConnection.player.playWhenReady = true
+                                                } else {
+                                                    playerConnection.togglePlayPause()
+                                                }
+                                            }
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                when {
+                                                    isListenTogetherGuest -> if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                                                    playbackState == Player.STATE_ENDED -> R.drawable.replay
+                                                    effectiveIsPlaying -> R.drawable.pause
+                                                    else -> R.drawable.play
+                                                }
+                                            ),
+                                            contentDescription = stringResource(R.string.mini_player_btn_play_pause),
+                                            tint = if (effectiveIsPlaying && !isDynamicBackground) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                primaryBtnIcon
+                                            },
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
+                                    }
+                                }
+
+                                MiniPlayerActionButton.NEXT -> {
+                                    val nextEnabled = canSkipNext && !isListenTogetherGuest
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(actionBtnSize)
+                                            .clip(CircleShape)
+                                            .background(color = if (nextEnabled) secondaryBtnBg else disabledBtnBg)
+                                            .clickable(enabled = nextEnabled) {
+                                                if (!playerConnection.service.manualSkipToNextWithCrossfade()) {
+                                                    playerConnection.seekToNext()
+                                                }
+                                            }
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.skip_next),
+                                            contentDescription = stringResource(R.string.mini_player_btn_next),
+                                            tint = if (nextEnabled) secondaryBtnIcon else disabledBtnIcon,
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
+                                    }
+                                }
+
+                                MiniPlayerActionButton.FAVORITE -> {
+                                    mediaMetadata?.let {
+                                        FavoriteButton(
+                                            songId = it.id,
+                                            isDynamicBackground = isDynamicBackground,
+                                            buttonSize = actionBtnSize,
+                                            iconSize = actionIconSize,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -624,13 +731,14 @@ private fun NewMiniPlayerPlayButton(
     val isListenTogetherGuest = listenTogetherManager?.let { it.isInRoom && !it.isHost } ?: false
     val isMuted by playerConnection.isMuted.collectAsState()
 
-    val artworkShape = rememberMorphingArtworkShape(
+    val morphState = rememberMorphingArtworkState(
         enabled = morphingArtwork,
         isPlaying = effectiveIsPlaying && playbackState != Player.STATE_ENDED,
         fallbackShape = CircleShape,
     )
+    val artworkShape = morphState.shape
 
-    val trackColor = outlineColor.copy(alpha = 0.2f)
+    val trackColor = outlineColor.copy(alpha = 0.22f)
     val strokeWidth = 3.dp
 
     Box(
@@ -639,41 +747,64 @@ private fun NewMiniPlayerPlayButton(
             .size(48.dp)
             .drawWithContent {
                 drawContent()
-                // Draw progress arc - this reads progressState.progress during draw phase only
-                val progress = progressState.progress
-                val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
-                val startAngle = -90f
-                val sweepAngle = 360f * progress
-                val diameter = size.minDimension
-                val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
-                
-                // Draw track
-                drawArc(
-                    color = trackColor,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = Size(diameter, diameter),
-                    style = stroke
-                )
-                // Draw progress
-                drawArc(
-                    color = primaryColor,
-                    startAngle = startAngle,
-                    sweepAngle = sweepAngle,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = Size(diameter, diameter),
-                    style = stroke
-                )
+                val progress = progressState.progress.coerceIn(0f, 1f)
+                val strokePx = strokeWidth.toPx()
+                val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+                if (morphState.enabled) {
+                    val perimeterPath = morphState.buildPerimeterPath(size = size, insetPx = strokePx * 0.5f)
+                    if (perimeterPath != null) {
+                        drawPath(
+                            path = perimeterPath.asComposePath(),
+                            color = trackColor,
+                            style = stroke,
+                        )
+                        if (progress > 0.001f) {
+                            val measure = PathMeasure(perimeterPath, true)
+                            val activePath = AndroidPath()
+                            if (measure.getSegment(0f, measure.length * progress, activePath, true)) {
+                                drawPath(
+                                    path = activePath.asComposePath(),
+                                    color = primaryColor,
+                                    style = stroke,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val startAngle = -90f
+                    val sweepAngle = 360f * progress
+                    val diameter = size.minDimension - strokePx
+                    val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+
+                    // Draw circular track
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = Size(diameter, diameter),
+                        style = stroke
+                    )
+                    // Draw circular progress
+                    drawArc(
+                        color = primaryColor,
+                        startAngle = startAngle,
+                        sweepAngle = sweepAngle,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = Size(diameter, diameter),
+                        style = stroke
+                    )
+                }
             }
     ) {
         // Thumbnail with play/pause overlay
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(if (morphingArtwork) 42.dp else 40.dp)
+                .size(if (morphingArtwork) 38.dp else 40.dp)
                 .clip(artworkShape)
                 .then(
                     if (!morphingArtwork) {
@@ -1161,9 +1292,7 @@ private fun LegacyMiniMediaInfo(
 @Composable
 private fun FavoriteButton(
     songId: String,
-    onSurfaceColor: Color,
-    errorColor: Color,
-    outlineColor: Color,
+    isDynamicBackground: Boolean = false,
     buttonSize: androidx.compose.ui.unit.Dp = 40.dp,
     iconSize: androidx.compose.ui.unit.Dp = 20.dp,
 ) {
@@ -1171,27 +1300,31 @@ private fun FavoriteButton(
     val playerConnection = LocalPlayerConnection.current ?: return
     val librarySong by database.song(songId).collectAsState(initial = null)
     val isLiked = librarySong?.song?.liked == true
-    
+
+    val containerColor = when {
+        isLiked && isDynamicBackground -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+        isLiked -> MaterialTheme.colorScheme.primaryContainer
+        isDynamicBackground -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = if (isLiked) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(buttonSize)
             .clip(CircleShape)
-            .border(
-                width = 1.dp,
-                color = if (isLiked) errorColor.copy(alpha = 0.5f) else outlineColor.copy(alpha = 0.3f),
-                shape = CircleShape
-            )
-            .background(
-                color = if (isLiked) errorColor.copy(alpha = 0.1f) else Color.Transparent,
-                shape = CircleShape
-            )
+            .background(color = containerColor, shape = CircleShape)
             .clickable { playerConnection.service.toggleLike() }
     ) {
         Icon(
             painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
             contentDescription = stringResource(R.string.mini_player_btn_favorite),
-            tint = if (isLiked) errorColor else onSurfaceColor.copy(alpha = 0.7f),
+            tint = contentColor,
             modifier = Modifier.size(iconSize)
         )
     }
@@ -1257,14 +1390,15 @@ internal fun MiniPlayerBackgroundLayer(
     style: PlayerBackgroundStyle,
     mediaMetadata: MediaMetadata?,
     gradientColors: List<Color>,
-    isPlaying: Boolean = true
+    isPlaying: Boolean = true,
+    fallbackArtworkUrl: String? = null,
 ) {
-    val context = LocalContext.current
+    val effectiveArtworkUrl = mediaMetadata?.thumbnailUrl ?: fallbackArtworkUrl
     
     when (style) {
         PlayerBackgroundStyle.BLUR -> {
             PlayerBlurBackdrop(
-                artworkUri = mediaMetadata?.thumbnailUrl?.toUri(),
+                artworkUri = effectiveArtworkUrl?.toUri(),
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1341,8 +1475,7 @@ internal fun MiniPlayerBackgroundLayer(
             }
         }
         PlayerBackgroundStyle.LIVE_MESH -> {
-            val thumbnailUrl = mediaMetadata?.thumbnailUrl
-            AndroidView<BlendView>(factory = { ctx -> BlendView(ctx, isMiniPlayer = true).apply { setBlurRadius(BlendView.SHALLOW_BLUR_RADIUS) } }, update = { blendView -> if (isPlaying) blendView.startRotationAnimation() else blendView.stopRotationAnimation(); blendView.setImageUrl(thumbnailUrl) }, modifier = Modifier.fillMaxSize())
+            AndroidView<BlendView>(factory = { ctx -> BlendView(ctx, isMiniPlayer = true).apply { setBlurRadius(BlendView.SHALLOW_BLUR_RADIUS) } }, update = { blendView -> if (isPlaying) blendView.startRotationAnimation() else blendView.stopRotationAnimation(); blendView.setImageUrl(effectiveArtworkUrl) }, modifier = Modifier.fillMaxSize())
         }
         else -> {}
     }
