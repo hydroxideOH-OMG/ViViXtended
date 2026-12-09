@@ -63,7 +63,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.carousel.CarouselDefaults
-import androidx.compose.material3.carousel.CarouselItemInfo
+import androidx.compose.material3.carousel.CarouselItemDrawInfo
 import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -224,7 +224,7 @@ private fun homeCarouselContentPadding(): PaddingValues =
 @Composable
 fun DailyDiscoverCard(
     dailyDiscover: com.music.vivi.viewmodels.DailyDiscoverItem,
-    carouselItemInfo: CarouselItemInfo,
+    carouselItemDrawInfo: CarouselItemDrawInfo,
     onClick: () -> Unit,
     navController: NavController,
     modifier: Modifier = Modifier,
@@ -277,11 +277,11 @@ fun DailyDiscoverCard(
 
     // Compute overlay opacity in draw phase so side peeking slots show pure unobstructed artwork.
     val overlayAlpha: () -> Float = {
-        val range = carouselItemInfo.maxSize - carouselItemInfo.minSize
+        val range = carouselItemDrawInfo.maxSize - carouselItemDrawInfo.minSize
         val focusFraction = if (range <= 1f) {
             1f
         } else {
-            ((carouselItemInfo.size - carouselItemInfo.minSize) / range).coerceIn(0f, 1f)
+            ((carouselItemDrawInfo.size - carouselItemDrawInfo.minSize) / range).coerceIn(0f, 1f)
         }
         ((focusFraction - 0.55f) / 0.45f).coerceIn(0f, 1f)
     }
@@ -1478,7 +1478,7 @@ fun HomeScreen(
 
                                         DailyDiscoverCard(
                                             dailyDiscover = item,
-                                            carouselItemInfo = carouselItemInfo,
+                                            carouselItemDrawInfo = carouselItemDrawInfo,
                                             isActive = isCardActive,
                                             isPlaying = isCardActive && isPlaying,
                                             onClick = {
