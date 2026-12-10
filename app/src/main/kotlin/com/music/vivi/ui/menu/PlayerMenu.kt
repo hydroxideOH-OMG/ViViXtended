@@ -115,6 +115,9 @@ fun PlayerMenu(
     isQueueTrigger: Boolean? = false,
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
+    isVideoMode: Boolean = false,
+    videoQualityLabel: String? = null,
+    onSelectVideoQuality: (() -> Unit)? = null,
 ) {
     mediaMetadata ?: return
     val context = LocalContext.current
@@ -554,6 +557,36 @@ fun PlayerMenu(
             Material3MenuGroup(
                 expressive = true,
                 items = buildList {
+                    if (isVideoMode && onSelectVideoQuality != null) {
+                        add(
+                            Material3MenuItemData(
+                                title = { Text(text = stringResource(R.string.video_quality_title)) },
+                                description = {
+                                    Text(
+                                        text = videoQualityLabel ?: stringResource(R.string.video_quality_auto)
+                                    )
+                                },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.high_quality),
+                                        contentDescription = null,
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = {
+                                    onDismiss()
+                                    onSelectVideoQuality()
+                                }
+                            )
+                        )
+                    }
+
                     add(
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.retry_stream)) },

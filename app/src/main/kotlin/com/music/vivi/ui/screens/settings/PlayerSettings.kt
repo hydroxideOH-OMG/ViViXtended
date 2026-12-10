@@ -45,6 +45,11 @@ import com.music.vivi.constants.AudioOffload
 import com.music.vivi.constants.AudioTrackPlaybackParamsKey
 import com.music.vivi.constants.AudioQuality
 import com.music.vivi.constants.AudioQualityKey
+import com.music.vivi.constants.AudioVideoAutoMatchKey
+import com.music.vivi.constants.AudioVideoSwitchEnabledKey
+import com.music.vivi.constants.VideoQuality
+import com.music.vivi.constants.VideoQualityMobileKey
+import com.music.vivi.constants.VideoQualityWifiKey
 import com.music.vivi.constants.EnableSaavnStreamingKey
 import com.music.vivi.constants.SaavnAudioQuality
 import com.music.vivi.constants.SaavnAudioQualityKey
@@ -54,6 +59,7 @@ import com.music.vivi.constants.CrossfadeCurveKey
 import com.music.vivi.constants.CanvasThumbnailAnimationKey
 import com.music.vivi.constants.SpotifyCanvasEnabledKey
 import com.music.vivi.constants.UseNewPlayerDesignKey
+import com.music.vivi.ui.player.videoQualityLabel
 import com.music.vivi.constants.MotionartworkSourceKey
 import com.music.spotify.Spotify
 import com.music.vivi.constants.MotionartworkSource
@@ -240,6 +246,22 @@ fun PlayerSettings(
         defaultValue = false
     )
     val (useNewPlayerDesign) = rememberPreference(UseNewPlayerDesignKey, false)
+    val (audioVideoSwitchEnabled) = rememberPreference(
+        AudioVideoSwitchEnabledKey,
+        defaultValue = true
+    )
+    val (audioVideoAutoMatch, onAudioVideoAutoMatchChange) = rememberPreference(
+        AudioVideoAutoMatchKey,
+        defaultValue = true
+    )
+    val (videoQualityWifi, onVideoQualityWifiChange) = rememberEnumPreference(
+        VideoQualityWifiKey,
+        defaultValue = VideoQuality.AUTO
+    )
+    val (videoQualityMobile, onVideoQualityMobileChange) = rememberEnumPreference(
+        VideoQualityMobileKey,
+        defaultValue = VideoQuality.Q_480P
+    )
     val isSpotifyLoggedIn = Spotify.accessToken != null
 
     // Auto-disable if user logs out of Spotify
@@ -252,6 +274,8 @@ fun PlayerSettings(
     var showAudioQualityDialog by remember {
         mutableStateOf(false)
     }
+    var showVideoQualityWifiDialog by remember { mutableStateOf(false) }
+    var showVideoQualityMobileDialog by remember { mutableStateOf(false) }
 
     if (showAudioQualityDialog) {
         EnumDialog(
@@ -270,6 +294,34 @@ fun PlayerSettings(
                     AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
                 }
             }
+        )
+    }
+
+    if (showVideoQualityWifiDialog) {
+        EnumDialog(
+            onDismiss = { showVideoQualityWifiDialog = false },
+            onSelect = {
+                onVideoQualityWifiChange(it)
+                showVideoQualityWifiDialog = false
+            },
+            title = stringResource(R.string.video_quality_wifi_title),
+            current = videoQualityWifi,
+            values = VideoQuality.entries,
+            valueText = { videoQualityLabel(it) }
+        )
+    }
+
+    if (showVideoQualityMobileDialog) {
+        EnumDialog(
+            onDismiss = { showVideoQualityMobileDialog = false },
+            onSelect = {
+                onVideoQualityMobileChange(it)
+                showVideoQualityMobileDialog = false
+            },
+            title = stringResource(R.string.video_quality_mobile_title),
+            current = videoQualityMobile,
+            values = VideoQuality.entries,
+            valueText = { videoQualityLabel(it) }
         )
     }
 
@@ -425,6 +477,78 @@ fun PlayerSettings(
                     },
                     onClick = if (canUseSpotifyCanvas) {
                         { onSpotifyCanvasEnabledChange(!spotifyCanvasEnabled) }
+                    } else null
+                ))
+                // M3E-exclusive format matching & video quality controls (grayed out in Apple player style or when switch is off)
+                val canUseAudioVideoSubOptions = useNewPlayerDesign && audioVideoSwitchEnabled
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.auto_play),
+                    title = { Text(stringResource(R.string.audio_video_auto_match_title)) },
+                    searchKey = R.string.audio_video_auto_match_title,
+                    description = {
+                        Text(
+                            when {
+                                !useNewPlayerDesign -> stringResource(R.string.audio_video_switch_m3e_only)
+                                audioVideoAutoMatch -> stringResource(R.string.audio_video_auto_match_desc_auto)
+                                else -> stringResource(R.string.audio_video_auto_match_desc_manual)
+                            }
+                        )
+                    },
+                    enabled = canUseAudioVideoSubOptions,
+                    trailingContent = {
+                        Switch(
+                            checked = audioVideoAutoMatch,
+                            onCheckedChange = { if (canUseAudioVideoSubOptions) onAudioVideoAutoMatchChange(it) },
+                            enabled = canUseAudioVideoSubOptions,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (audioVideoAutoMatch) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = if (canUseAudioVideoSubOptions) {
+                        { onAudioVideoAutoMatchChange(!audioVideoAutoMatch) }
+                    } else null
+                ))
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.high_quality),
+                    title = { Text(stringResource(R.string.video_quality_wifi_title)) },
+                    searchKey = R.string.video_quality_wifi_title,
+                    description = {
+                        Text(
+                            if (useNewPlayerDesign) {
+                                videoQualityLabel(videoQualityWifi)
+                            } else {
+                                stringResource(R.string.audio_video_switch_m3e_only)
+                            }
+                        )
+                    },
+                    enabled = canUseAudioVideoSubOptions,
+                    onClick = if (canUseAudioVideoSubOptions) {
+                        { showVideoQualityWifiDialog = true }
+                    } else null
+                ))
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.phone_android),
+                    title = { Text(stringResource(R.string.video_quality_mobile_title)) },
+                    searchKey = R.string.video_quality_mobile_title,
+                    description = {
+                        Text(
+                            if (useNewPlayerDesign) {
+                                videoQualityLabel(videoQualityMobile)
+                            } else {
+                                stringResource(R.string.audio_video_switch_m3e_only)
+                            }
+                        )
+                    },
+                    enabled = canUseAudioVideoSubOptions,
+                    onClick = if (canUseAudioVideoSubOptions) {
+                        { showVideoQualityMobileDialog = true }
                     } else null
                 ))
                 add(Material3SettingsItem(

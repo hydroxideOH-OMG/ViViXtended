@@ -5,10 +5,12 @@
 
 package com.music.vivi.ui.player
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.WindowManager
 import android.widget.Toast
@@ -121,6 +123,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
@@ -145,6 +148,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.produceState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -198,6 +202,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -360,6 +365,16 @@ import timber.log.Timber
 import com.music.vivi.ui.player.MotionartworkPlaybackCache
 import com.music.vivi.ui.utils.nonBouncyLayoutSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
+import com.music.vivi.constants.AudioVideoAutoMatchKey
+import com.music.vivi.constants.AudioVideoSwitchEnabledKey
+import com.music.vivi.constants.VideoQuality
+import com.music.vivi.constants.VideoQualityMobileKey
+import com.music.vivi.constants.VideoQualityWifiKey
+import com.music.vivi.utils.AudioVideoMatchCache
+import com.music.vivi.utils.AudioVideoMatcher
+import com.music.vivi.utils.MediaFormatMode
+import com.music.vivi.utils.ResolvedVideoStreamSet
+import com.music.vivi.utils.VideoStreamResolver
 import com.music.vivi.utils.isWifiConnected
 import com.music.vivi.utils.SpotifySessionManager
 import java.util.Locale
@@ -994,8 +1009,210 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
-    // Keep screen on in a single place so lyrics and player (even when paused) do not clear each other's flag
-    val shouldKeepScreenOn = state.isExpanded && (isKeepScreenOn || showInlineLyrics)
+    val audioVideoScope = rememberCoroutineScope()
+    val audioVideoSwitchEnabled by rememberPreference(AudioVideoSwitchEnabledKey, defaultValue = true)
+    val audioVideoAutoMatch by rememberPreference(AudioVideoAutoMatchKey, defaultValue = true)
+    val videoQualityWifi by rememberEnumPreference(VideoQualityWifiKey, defaultValue = VideoQuality.AUTO)
+    val videoQualityMobile by rememberEnumPreference(VideoQualityMobileKey, defaultValue = VideoQuality.Q_480P)
+
+    var currentFormatMode by remember { mutableStateOf(MediaFormatMode.SONG) }
+    var matchingTargetMode by remember { mutableStateOf<MediaFormatMode?>(null) }
+    var manualPickerTargetMode by remember { mutableStateOf<MediaFormatMode?>(null) }
+    var resolvedVideoStreamSet by remember { mutableStateOf<ResolvedVideoStreamSet?>(null) }
+    var isLoadingVideoStream by remember { mutableStateOf(false) }
+    var sessionQualityOverride by remember(mediaMetadata?.id) { mutableStateOf<VideoQuality?>(null) }
+    var showVideoQualitySheet by remember { mutableStateOf(false) }
+    var isVideoFillMode by remember { mutableStateOf(false) }
+    var requestedVideoFullscreen by remember { mutableStateOf(false) }
+    var dismissedAutoLandscapeForTrackId by remember(mediaMetadata?.id) { mutableStateOf(false) }
+    var videoStreamRetryCount by remember(mediaMetadata?.id) { mutableIntStateOf(0) }
+
+    val isAudioVideoFeatureEnabled = useNewPlayerDesign && audioVideoSwitchEnabled
+    val isVideoModeActive = isAudioVideoFeatureEnabled && currentFormatMode == MediaFormatMode.VIDEO
+    val isLandscapeOrientation = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val showFullscreenVideo = isVideoModeActive &&
+        state.isExpanded &&
+        mediaMetadata != null &&
+        (requestedVideoFullscreen || (isLandscapeOrientation && !dismissedAutoLandscapeForTrackId))
+
+    LaunchedEffect(isLandscapeOrientation) {
+        if (!isLandscapeOrientation) {
+            dismissedAutoLandscapeForTrackId = false
+        }
+    }
+
+    LaunchedEffect(state.isExpanded, isVideoModeActive) {
+        if (!state.isExpanded || !isVideoModeActive) {
+            requestedVideoFullscreen = false
+            showVideoQualitySheet = false
+        }
+    }
+
+    LaunchedEffect(mediaMetadata?.id, isAudioVideoFeatureEnabled) {
+        val meta = mediaMetadata
+        if (!isAudioVideoFeatureEnabled || meta == null) {
+            currentFormatMode = MediaFormatMode.SONG
+            resolvedVideoStreamSet = null
+            isLoadingVideoStream = false
+            requestedVideoFullscreen = false
+            return@LaunchedEffect
+        }
+        val knownMode = AudioVideoMatchCache.getKnownMode(context, meta.id)
+        currentFormatMode = knownMode ?: if (meta.isVideoSong) MediaFormatMode.VIDEO else MediaFormatMode.SONG
+    }
+
+    LaunchedEffect(mediaMetadata?.id, isVideoModeActive, state.isExpanded, videoStreamRetryCount) {
+        val meta = mediaMetadata
+        if (!isVideoModeActive || !state.isExpanded || meta == null) {
+            if (!isVideoModeActive) {
+                resolvedVideoStreamSet = null
+                isLoadingVideoStream = false
+            }
+            return@LaunchedEffect
+        }
+        isLoadingVideoStream = true
+        val fetched = VideoStreamResolver.resolveStreams(
+            videoId = meta.id,
+            forceRefresh = videoStreamRetryCount > 0,
+        ).getOrNull()
+        resolvedVideoStreamSet = fetched
+        isLoadingVideoStream = false
+        if (fetched == null && videoStreamRetryCount > 0) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.audio_video_stream_error),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    val isOnWifiForVideo = remember(mediaMetadata?.id, isVideoModeActive, videoStreamRetryCount) {
+        VideoStreamResolver.isOnWifi(context)
+    }
+    val effectiveVideoQualityPreference = sessionQualityOverride
+        ?: if (isOnWifiForVideo) videoQualityWifi else videoQualityMobile
+    val activeVideoStream = remember(resolvedVideoStreamSet, effectiveVideoQualityPreference, isOnWifiForVideo) {
+        resolvedVideoStreamSet?.let { streamSet ->
+            VideoStreamResolver.selectStream(
+                streamSet = streamSet,
+                preference = effectiveVideoQualityPreference,
+                isWifi = isOnWifiForVideo,
+            )
+        }
+    }
+    val activeVideoQualityLabel = when {
+        effectiveVideoQualityPreference == VideoQuality.AUTO && activeVideoStream != null ->
+            stringResource(R.string.video_quality_auto_with_res, activeVideoStream.shortLabel)
+        effectiveVideoQualityPreference == VideoQuality.AUTO ->
+            stringResource(R.string.video_quality_auto)
+        else -> videoQualityLabel(effectiveVideoQualityPreference)
+    }
+
+    val handleVideoStreamError: () -> Unit = {
+        val currentId = mediaMetadata?.id
+        if (currentId != null && videoStreamRetryCount < 1) {
+            VideoStreamResolver.invalidate(currentId)
+            videoStreamRetryCount += 1
+        } else {
+            Toast.makeText(
+                context,
+                context.getString(R.string.audio_video_stream_error),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    val requestFormatSwitch: (MediaFormatMode, Boolean) -> Unit = { targetMode, forceManualPicker ->
+        val source = mediaMetadata
+        if (source != null && !isListenTogetherGuest && matchingTargetMode == null) {
+            if (forceManualPicker) {
+                manualPickerTargetMode = targetMode
+            } else if (targetMode != currentFormatMode) {
+                audioVideoScope.launch {
+                    matchingTargetMode = targetMode
+                    try {
+                        val cached = AudioVideoMatchCache.getCounterpart(context, source.id, targetMode)
+                        if (cached != null) {
+                            currentFormatMode = targetMode
+                            playerConnection.swapCurrentMediaItemInPlace(cached, preservePosition = true)
+                        } else if (audioVideoAutoMatch) {
+                            val candidates = AudioVideoMatcher.searchCandidates(source, targetMode)
+                            val best = AudioVideoMatcher.pickBestMatch(
+                                source = source,
+                                candidates = candidates,
+                                targetMode = targetMode,
+                            )
+                            if (best != null) {
+                                if (targetMode == MediaFormatMode.VIDEO) {
+                                    AudioVideoMatchCache.putPair(context, song = source, video = best)
+                                } else {
+                                    AudioVideoMatchCache.putPair(context, song = best, video = source)
+                                }
+                                currentFormatMode = targetMode
+                                playerConnection.swapCurrentMediaItemInPlace(best, preservePosition = true)
+                            } else {
+                                val msgRes = if (targetMode == MediaFormatMode.VIDEO) {
+                                    R.string.audio_video_match_not_found_video
+                                } else {
+                                    R.string.audio_video_match_not_found_song
+                                }
+                                Toast.makeText(context, context.getString(msgRes), Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            manualPickerTargetMode = targetMode
+                        }
+                    } finally {
+                        matchingTargetMode = null
+                    }
+                }
+            }
+        }
+    }
+
+    val applyManualFormatSelection: (MediaFormatMode, MediaMetadata) -> Unit = { targetMode, picked ->
+        val source = mediaMetadata
+        manualPickerTargetMode = null
+        if (source != null) {
+            audioVideoScope.launch {
+                val anchorCounterpart = if (currentFormatMode == targetMode) {
+                    val opposite = if (targetMode == MediaFormatMode.VIDEO) {
+                        MediaFormatMode.SONG
+                    } else {
+                        MediaFormatMode.VIDEO
+                    }
+                    AudioVideoMatchCache.getCounterpart(context, source.id, opposite)
+                } else {
+                    source
+                }
+                if (anchorCounterpart != null) {
+                    if (targetMode == MediaFormatMode.VIDEO) {
+                        AudioVideoMatchCache.putPair(context, song = anchorCounterpart, video = picked)
+                    } else {
+                        AudioVideoMatchCache.putPair(context, song = picked, video = anchorCounterpart)
+                    }
+                }
+                currentFormatMode = targetMode
+                if (picked.id != source.id) {
+                    playerConnection.swapCurrentMediaItemInPlace(picked, preservePosition = true)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(requestedVideoFullscreen, isVideoModeActive, state.isExpanded) {
+        val activity = context as? Activity
+        if (requestedVideoFullscreen && isVideoModeActive && state.isExpanded) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    // Keep screen on in a single place so lyrics, video, and player (even when paused) do not clear each other's flag
+    val shouldKeepScreenOn = state.isExpanded && (isKeepScreenOn || showInlineLyrics || (isVideoModeActive && effectiveIsPlaying))
     DisposableEffect(shouldKeepScreenOn) {
         val window = (context as? android.app.Activity)?.window
         if (shouldKeepScreenOn) {
@@ -3438,6 +3655,21 @@ fun BottomSheetPlayer(
                                         .fillMaxSize()
                                         .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))
                                 ) {
+                                    if (isAudioVideoFeatureEnabled && !isVideoModeActive) {
+                                        Spacer(Modifier.height(4.dp))
+                                        AudioVideoSwitchBar(
+                                            currentMode = currentFormatMode,
+                                            loadingMode = matchingTargetMode,
+                                            enabled = !isListenTogetherGuest && mediaMetadata != null,
+                                            activeContainerColor = textButtonColor,
+                                            activeContentColor = iconButtonColor,
+                                            inactiveContainerColor = sideButtonContainerColor,
+                                            inactiveContentColor = sideButtonContentColor,
+                                            onSelectMode = { mode -> requestFormatSwitch(mode, false) },
+                                            onLongPressMode = { mode -> requestFormatSwitch(mode, true) },
+                                        )
+                                    }
+
                                     Spacer(Modifier.weight(1f))
 
                                     mediaMetadata?.let {
@@ -3475,13 +3707,47 @@ fun BottomSheetPlayer(
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
                             .padding(bottom = bottomPadding.coerceAtLeast(0.dp)),
                     ) {
+                        AnimatedVisibility(
+                            visible = isAudioVideoFeatureEnabled && !isFullScreen,
+                            enter = fadeIn(motionScheme.fastEffectsSpec()),
+                            exit = fadeOut(motionScheme.fastEffectsSpec()),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                                        bottom = 4.dp,
+                                    )
+                                    .graphicsLayer { alpha = canvasControlsAlpha }
+                                    .then(
+                                        if (canvasControlsBlocked) {
+                                            Modifier.pointerInput(Unit) {}
+                                        } else Modifier
+                                    ),
+                            ) {
+                                AudioVideoSwitchBar(
+                                    currentMode = currentFormatMode,
+                                    loadingMode = matchingTargetMode,
+                                    enabled = !isListenTogetherGuest && mediaMetadata != null,
+                                    activeContainerColor = textButtonColor,
+                                    activeContentColor = iconButtonColor,
+                                    inactiveContainerColor = sideButtonContainerColor,
+                                    inactiveContentColor = sideButtonContentColor,
+                                    onSelectMode = { mode -> requestFormatSwitch(mode, false) },
+                                    onLongPressMode = { mode -> requestFormatSwitch(mode, true) },
+                                )
+                            }
+                        }
+
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .then(
-                                    if (isCanvasActive && !showInlineLyrics) {
+                                    if (isCanvasActive && !showInlineLyrics && !isVideoModeActive) {
                                         Modifier.clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
@@ -3524,6 +3790,62 @@ fun BottomSheetPlayer(
                                         showLyrics = showLyrics,
                                         positionProvider = { sliderPosition ?: effectivePosition }
                                     )
+                                } else if (isVideoModeActive) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = PlayerHorizontalPadding)
+                                            .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(16f / 9f)
+                                                .customSoftShadow(
+                                                    elevation = playerThumbnailShadowElevation.dp,
+                                                    cornerRadius = thumbnailCornerRadius.dp,
+                                                    enabled = showPlayerThumbnailShadow,
+                                                )
+                                                .clip(RoundedCornerShape(thumbnailCornerRadius.dp))
+                                                .background(Color.Black),
+                                        ) {
+                                            MusicVideoSurface(
+                                                stream = activeVideoStream,
+                                                fallbackArtworkUrl = mediaMetadata?.thumbnailUrl ?: currentSong?.song?.thumbnailUrl,
+                                                isAudioPlaying = effectiveIsPlaying,
+                                                isSurfaceVisible = state.isExpanded && !showFullscreenVideo && !showLyrics,
+                                                audioPositionProvider = { sliderPosition ?: effectivePosition },
+                                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                                                isLoadingStream = isLoadingVideoStream,
+                                                onStreamError = handleVideoStreamError,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+
+                                            Surface(
+                                                onClick = {
+                                                    dismissedAutoLandscapeForTrackId = false
+                                                    requestedVideoFullscreen = true
+                                                },
+                                                color = Color.Black.copy(alpha = 0.56f),
+                                                contentColor = Color.White,
+                                                shape = CircleShape,
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(10.dp)
+                                                    .size(44.dp)
+                                                    .testTag("portrait_video_fullscreen_button"),
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.fullscreen),
+                                                        contentDescription = stringResource(R.string.video_fullscreen_enter),
+                                                        modifier = Modifier.size(22.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 } else if (spotifyCanvasUrl == null && playerBackground != PlayerBackgroundStyle.APPLE_MUSIC) {
                                     Thumbnail(
                                         sliderPositionProvider = sliderPositionProvider,
@@ -4121,7 +4443,7 @@ fun BottomSheetPlayer(
         }
 
         AnimatedVisibility(
-            visible = !isFullScreen,
+            visible = !isFullScreen && !showFullscreenVideo,
             enter = if (reducedMotion) {
                 fadeIn(snap())
             } else {
@@ -4145,23 +4467,132 @@ fun BottomSheetPlayer(
                             Modifier.pointerInput(Unit) {}
                         } else Modifier
                     ),
-            navController = navController,
-            background =
-            if (useBlackBackground) {
-                Color.Black
-            } else {
-                MaterialTheme.colorScheme.surface //fixed the issue causing the queue ui not good surfacecontainer
-            },
-            onBackgroundColor = onBackgroundColor,
-            TextBackgroundColor = TextBackgroundColor,
-            textButtonColor = textButtonColor,
-            iconButtonColor = iconButtonColor,
-            pureBlack = pureBlack,
-            showInlineLyrics = showInlineLyrics,
-            playerBackground = playerBackground,
-            onToggleLyrics = {
-                showInlineLyrics = !showInlineLyrics
-            },
+                navController = navController,
+                background =
+                if (useBlackBackground) {
+                    Color.Black
+                } else {
+                    MaterialTheme.colorScheme.surface //fixed the issue causing the queue ui not good surfacecontainer
+                },
+                onBackgroundColor = onBackgroundColor,
+                TextBackgroundColor = TextBackgroundColor,
+                textButtonColor = textButtonColor,
+                iconButtonColor = iconButtonColor,
+                pureBlack = pureBlack,
+                showInlineLyrics = showInlineLyrics,
+                playerBackground = playerBackground,
+                onToggleLyrics = {
+                    showInlineLyrics = !showInlineLyrics
+                },
+                isVideoMode = isVideoModeActive,
+                videoQualityLabel = activeVideoQualityLabel,
+                onSelectVideoQuality = if (isVideoModeActive) {
+                    { showVideoQualitySheet = true }
+                } else null,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showFullscreenVideo,
+            enter = fadeIn(motionScheme.defaultEffectsSpec()),
+            exit = fadeOut(motionScheme.fastEffectsSpec()),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(10f),
+        ) {
+            mediaMetadata?.let { meta ->
+                FullscreenLandscapeVideoPlayer(
+                    mediaMetadata = meta,
+                    activeStream = activeVideoStream,
+                    isLoadingStream = isLoadingVideoStream,
+                    isFillMode = isVideoFillMode,
+                    onSetFillMode = { isVideoFillMode = it },
+                    currentMode = currentFormatMode,
+                    loadingMode = matchingTargetMode,
+                    onSelectMode = { mode -> requestFormatSwitch(mode, false) },
+                    onLongPressMode = { mode -> requestFormatSwitch(mode, true) },
+                    isPlaying = effectiveIsPlaying,
+                    canSkipPrevious = canSkipPrevious,
+                    canSkipNext = canSkipNext,
+                    isListenTogetherGuest = isListenTogetherGuest,
+                    position = effectivePosition,
+                    duration = duration,
+                    sliderPosition = sliderPosition,
+                    onSliderPositionChange = { sliderPosition = it },
+                    onSeekTo = { targetMs ->
+                        if (isCasting) {
+                            castHandler?.seekTo(targetMs)
+                            lastManualSeekTime = System.currentTimeMillis()
+                            position = targetMs
+                        } else {
+                            playerConnection.player.seekTo(targetMs)
+                            position = targetMs
+                        }
+                        sliderPosition = null
+                    },
+                    sliderStyle = sliderStyle,
+                    squigglySlider = squigglySlider,
+                    sliderThickness = sliderThickness,
+                    accentContainerColor = textButtonColor,
+                    accentContentColor = iconButtonColor,
+                    onTogglePlayPause = {
+                        if (isCasting) {
+                            if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                        } else {
+                            playerConnection.player.togglePlayPause()
+                        }
+                    },
+                    onSkipPrevious = playerConnection::seekToPrevious,
+                    onSkipNext = playerConnection::seekToNext,
+                    onOpenMoreMenu = {
+                        menuState.show {
+                            PlayerMenu(
+                                mediaMetadata = meta,
+                                navController = navController,
+                                playerBottomSheetState = state,
+                                onShowDetailsDialog = {
+                                    bottomSheetPageState.show {
+                                        ShowMediaInfo(meta.id)
+                                    }
+                                },
+                                isVideoMode = true,
+                                videoQualityLabel = activeVideoQualityLabel,
+                                onSelectVideoQuality = { showVideoQualitySheet = true },
+                                onDismiss = menuState::dismiss,
+                            )
+                        }
+                    },
+                    onOpenQualitySheet = { showVideoQualitySheet = true },
+                    onStreamError = handleVideoStreamError,
+                    onExitFullscreen = {
+                        requestedVideoFullscreen = false
+                        dismissedAutoLandscapeForTrackId = true
+                        (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        manualPickerTargetMode?.let { targetMode ->
+            mediaMetadata?.let { sourceMeta ->
+                AudioVideoManualPickerSheet(
+                    sourceMetadata = sourceMeta,
+                    targetMode = targetMode,
+                    onSelect = { picked -> applyManualFormatSelection(targetMode, picked) },
+                    onDismiss = { manualPickerTargetMode = null },
+                )
+            }
+        }
+
+        if (showVideoQualitySheet && isVideoModeActive) {
+            VideoQualityBottomSheet(
+                availableStreams = resolvedVideoStreamSet?.streams.orEmpty(),
+                selectedQuality = effectiveVideoQualityPreference,
+                activeStream = activeVideoStream,
+                isLoading = isLoadingVideoStream,
+                onSelectQuality = { quality -> sessionQualityOverride = quality },
+                onDismiss = { showVideoQualitySheet = false },
             )
         }
 
@@ -4169,7 +4600,7 @@ fun BottomSheetPlayer(
             AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
         }
 
-        if (isCanvasActive && !showCanvasControls && queueSheetState.isCollapsed) {
+        if (isCanvasActive && !showCanvasControls && !isVideoModeActive && queueSheetState.isCollapsed) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

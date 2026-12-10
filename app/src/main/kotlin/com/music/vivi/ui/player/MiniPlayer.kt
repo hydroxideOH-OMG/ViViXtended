@@ -8,8 +8,6 @@
 package com.music.vivi.ui.player
 
 import android.content.res.Configuration
-import android.graphics.Path as AndroidPath
-import android.graphics.PathMeasure
 import android.os.Build
 import androidx.core.net.toUri
 import com.music.vivi.ui.player.backdrop.PlayerBlurBackdrop
@@ -151,6 +149,7 @@ import com.music.vivi.models.MediaMetadata
 import com.music.vivi.playback.CastConnectionHandler
 import com.music.vivi.playback.PlayerConnection
 import com.music.vivi.ui.component.CastButton
+import com.music.vivi.ui.component.buildTopAnchoredProgressSegment
 import com.music.vivi.ui.component.rememberMorphingArtworkShape
 import com.music.vivi.ui.component.rememberMorphingArtworkState
 import com.music.vivi.ui.menu.AddToPlaylistDialog
@@ -491,7 +490,7 @@ private fun NewMiniPlayer(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 8.dp, end = trailingEndPadding, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 6.dp, end = trailingEndPadding, top = 6.dp, bottom = 6.dp),
             ) {
                 // Play button with synchronized progress & optional morphing artwork
                 NewMiniPlayerPlayButton(
@@ -739,12 +738,12 @@ private fun NewMiniPlayerPlayButton(
     val artworkShape = morphState.shape
 
     val trackColor = outlineColor.copy(alpha = 0.22f)
-    val strokeWidth = 3.dp
+    val strokeWidth = 2.5.dp
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(48.dp)
+            .size(52.dp)
             .drawWithContent {
                 drawContent()
                 val progress = progressState.progress.coerceIn(0f, 1f)
@@ -760,9 +759,12 @@ private fun NewMiniPlayerPlayButton(
                             style = stroke,
                         )
                         if (progress > 0.001f) {
-                            val measure = PathMeasure(perimeterPath, true)
-                            val activePath = AndroidPath()
-                            if (measure.getSegment(0f, measure.length * progress, activePath, true)) {
+                            val activePath = buildTopAnchoredProgressSegment(
+                                perimeterPath = perimeterPath,
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                progress = progress,
+                            )
+                            if (activePath != null) {
                                 drawPath(
                                     path = activePath.asComposePath(),
                                     color = primaryColor,
@@ -800,11 +802,11 @@ private fun NewMiniPlayerPlayButton(
                 }
             }
     ) {
-        // Thumbnail with play/pause overlay
+        // Thumbnail with play/pause overlay (optimal breathing gap inside the 52.dp progress ring)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(if (morphingArtwork) 38.dp else 40.dp)
+                .size(if (morphingArtwork) 38.dp else 39.dp)
                 .clip(artworkShape)
                 .then(
                     if (!morphingArtwork) {
@@ -839,7 +841,7 @@ private fun NewMiniPlayerPlayButton(
                     onError = {
                         Timber.e("[Thumbnail] MiniPlayer play-button FAILED: url=${metadata.thumbnailUrl} | error=${it.result.throwable}")
                     },
-                    modifier = Modifier.fillMaxSize().clip(artworkShape)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -1228,7 +1230,6 @@ private fun LegacyMiniMediaInfo(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(artworkShape)
                     .graphicsLayer {
                         if (cropAlbumArt && isYtLetterboxed) {
                             scaleX = 4f / 3f

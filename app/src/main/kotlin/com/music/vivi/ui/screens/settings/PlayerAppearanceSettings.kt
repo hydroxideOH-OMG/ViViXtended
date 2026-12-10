@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.R
+import com.music.vivi.constants.AudioVideoSwitchEnabledKey
 import com.music.vivi.constants.CropAlbumArtKey
 import com.music.vivi.constants.HidePlayerStatusBarKey
 import com.music.vivi.constants.HidePlayerThumbnailKey
@@ -141,6 +142,10 @@ fun PlayerAppearanceSettings(
     val (swipeSensitivity, onSwipeSensitivityChange) = rememberPreference(SwipeSensitivityKey, defaultValue = 0.73f)
     val (rotatingThumbnail, onRotatingThumbnailChange) = rememberPreference(RotatingThumbnailKey, defaultValue = false)
     val (showCommentButton, onShowCommentButtonChange) = rememberPreference(ShowCommentButtonKey, defaultValue = true)
+    val (audioVideoSwitchEnabled, onAudioVideoSwitchEnabledChange) = rememberPreference(
+        AudioVideoSwitchEnabledKey,
+        defaultValue = true,
+    )
 
     var showPlayerDesignDialog by rememberSaveable { mutableStateOf(false) }
     var showPlayerBackgroundSheet by rememberSaveable { mutableStateOf(false) }
@@ -495,6 +500,40 @@ fun PlayerAppearanceSettings(
                     descRes = R.string.show_comment_button_description,
                     checked = showCommentButton,
                     onCheckedChange = onShowCommentButtonChange,
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.ic_music_video),
+                    title = { Text(stringResource(R.string.audio_video_switch_title)) },
+                    searchKey = R.string.audio_video_switch_title,
+                    description = {
+                        Text(
+                            if (useNewPlayerDesign) {
+                                stringResource(R.string.audio_video_switch_desc)
+                            } else {
+                                stringResource(R.string.audio_video_switch_m3e_only)
+                            }
+                        )
+                    },
+                    enabled = useNewPlayerDesign,
+                    trailingContent = {
+                        Switch(
+                            checked = audioVideoSwitchEnabled,
+                            onCheckedChange = { if (useNewPlayerDesign) onAudioVideoSwitchEnabledChange(it) },
+                            enabled = useNewPlayerDesign,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (audioVideoSwitchEnabled) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            },
+                        )
+                    },
+                    onClick = if (useNewPlayerDesign) {
+                        { onAudioVideoSwitchEnabledChange(!audioVideoSwitchEnabled) }
+                    } else null,
                 ),
             ),
         )

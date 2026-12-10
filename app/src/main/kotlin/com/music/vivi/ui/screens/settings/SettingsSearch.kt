@@ -84,6 +84,7 @@ internal val settingsSearchItems: List<SettingSearchItem> = listOf(
     SettingSearchItem(R.string.enable_swipe_thumbnail, R.string.player, "settings/appearance/player", R.drawable.palette),
     SettingSearchItem(R.string.rotating_thumbnail, R.string.player, "settings/appearance/player", R.drawable.palette),
     SettingSearchItem(R.string.show_comment_button, R.string.player, "settings/appearance/player", R.drawable.palette),
+    SettingSearchItem(R.string.audio_video_switch_title, R.string.player, "settings/appearance/player", R.drawable.ic_music_video, "song video switch m3e"),
     SettingSearchItem(R.string.swipe_sensitivity, R.string.player, "settings/appearance/player", R.drawable.palette),
     SettingSearchItem(R.string.use_expressive_album_design, R.string.appearance, "settings/appearance", R.drawable.palette),
     SettingSearchItem(R.string.show_song_thumbnail_in_list, R.string.appearance, "settings/appearance", R.drawable.palette),
@@ -150,6 +151,9 @@ internal val settingsSearchItems: List<SettingSearchItem> = listOf(
     SettingSearchItem(R.string.canvas_source_tidal, R.string.vivimusic_canvas, "settings/player/motionartwork", R.drawable.earbud_case, "motion art"),
     SettingSearchItem(R.string.canvas_load_only_wifi, R.string.vivimusic_canvas, "settings/player/motionartwork", R.drawable.earbud_case, "motion art"),
     SettingSearchItem(R.string.enable_spotify_canvas, R.string.player_and_audio, "settings/player", R.drawable.earbud_case),
+    SettingSearchItem(R.string.audio_video_auto_match_title, R.string.player_and_audio, "settings/player", R.drawable.ic_music_video, "automatic manual video song match"),
+    SettingSearchItem(R.string.video_quality_wifi_title, R.string.player_and_audio, "settings/player", R.drawable.high_quality, "video quality wifi 1080p 4k 720p"),
+    SettingSearchItem(R.string.video_quality_mobile_title, R.string.player_and_audio, "settings/player", R.drawable.high_quality, "video quality mobile data 480p 720p"),
     SettingSearchItem(R.string.crossfade, R.string.player_and_audio, "settings/player", R.drawable.earbud_case),
     SettingSearchItem(R.string.crossfade_duration, R.string.player_and_audio, "settings/player", R.drawable.earbud_case),
     SettingSearchItem(R.string.crossfade_curve, R.string.player_and_audio, "settings/player", R.drawable.earbud_case),
@@ -244,6 +248,7 @@ internal val settingsSearchItems: List<SettingSearchItem> = listOf(
     SettingSearchItem(R.string.max_image_cache_size, R.string.storage, "settings/storage", R.drawable.storage),
     SettingSearchItem(R.string.clear_image_cache, R.string.storage, "settings/storage", R.drawable.storage),
     SettingSearchItem(R.string.clear_lyrics_cache, R.string.storage, "settings/storage", R.drawable.storage),
+    SettingSearchItem(R.string.clear_audio_video_cache, R.string.storage, "settings/storage", R.drawable.storage, "song video match cache"),
 
     // Backup & About
     SettingSearchItem(R.string.backup_restore, null, "settings/backup_restore", R.drawable.restore),
