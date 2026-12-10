@@ -62,6 +62,8 @@ import com.music.vivi.ui.component.Material3SettingsItem
 import com.music.vivi.ui.player.MotionartworkPlaybackCache
 import com.music.vivi.ui.utils.backToMain
 import com.music.vivi.ui.utils.formatFileSize
+import com.music.vivi.utils.AudioVideoMatchCache
+import com.music.vivi.utils.VideoStreamResolver
 import com.music.vivi.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -113,6 +115,7 @@ fun StorageSettings(
     var clearCacheDialog by remember { mutableStateOf(false) }
     var clearImageCacheDialog by remember { mutableStateOf(false) }
     var clearLyricsCacheDialog by remember { mutableStateOf(false) }
+    var clearAudioVideoCacheDialog by remember { mutableStateOf(false) }
     android.util.Log.d("StorageSettings", "Recomposed: clearImageCacheDialog = $clearImageCacheDialog")
 
     // State for the confirmation dialog
@@ -203,6 +206,8 @@ fun StorageSettings(
     }
     var lyricsCacheSize by remember { mutableLongStateOf(0L) }
     var lyricsCacheCount by remember { mutableLongStateOf(0L) }
+    var audioVideoCachePairs by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var audioVideoCacheSize by remember { mutableLongStateOf(0L) }
 
     suspend fun loadLyricsCacheStats(): Pair<Long, Long> = withContext(Dispatchers.IO) {
         val (dbCount, dbBytes) = try {
@@ -224,6 +229,10 @@ fun StorageSettings(
         val (count, size) = loadLyricsCacheStats()
         lyricsCacheCount = count
         lyricsCacheSize = size
+        audioVideoCachePairs = AudioVideoMatchCache.getPairCount(context)
+        audioVideoCacheSize = withContext(Dispatchers.IO) {
+            AudioVideoMatchCache.getCacheSizeBytes(context.cacheDir)
+        }
     }
 
     LaunchedEffect(downloadCache) {
@@ -374,6 +383,29 @@ fun StorageSettings(
             onCancel = { clearLyricsCacheDialog = false },
             content = {
                 Text(text = stringResource(R.string.clear_lyrics_cache_dialog))
+            }
+        )
+    }
+    if (clearAudioVideoCacheDialog) {
+        ActionPromptDialog(
+            title = stringResource(R.string.clear_audio_video_cache),
+            onDismiss = { clearAudioVideoCacheDialog = false },
+            onConfirm = {
+                coroutineScope.launch(Dispatchers.IO) {
+                    AudioVideoMatchCache.clear(context)
+                    VideoStreamResolver.clearCache()
+                    val newPairs = AudioVideoMatchCache.getPairCount(context)
+                    val newSize = AudioVideoMatchCache.getCacheSizeBytes(context.cacheDir)
+                    withContext(Dispatchers.Main) {
+                        audioVideoCachePairs = newPairs
+                        audioVideoCacheSize = newSize
+                    }
+                }
+                clearAudioVideoCacheDialog = false
+            },
+            onCancel = { clearAudioVideoCacheDialog = false },
+            content = {
+                Text(text = stringResource(R.string.clear_audio_video_cache_dialog))
             }
         )
     }
@@ -722,6 +754,36 @@ fun StorageSettings(
                     searchKey = R.string.clear_lyrics_cache,
                     onClick = {
                         clearLyricsCacheDialog = true
+                    }
+                )
+            )
+        )
+
+        ExpressiveSettingGroup(
+            title = stringResource(R.string.audio_video_cache),
+            items = listOf(
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.ic_music_video),
+                    title = { Text(stringResource(R.string.audio_video_cache)) },
+                    description = {
+                        Text(
+                            text = if (audioVideoCachePairs == 1) {
+                                stringResource(R.string.audio_video_cache_pairs_single)
+                            } else {
+                                stringResource(R.string.audio_video_cache_pairs, audioVideoCachePairs)
+                            }
+                        )
+                    },
+                    trailingContent = {
+                        Text(text = formatFileSize(audioVideoCacheSize))
+                    }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.clear_all),
+                    title = { Text(stringResource(R.string.clear_audio_video_cache)) },
+                    searchKey = R.string.clear_audio_video_cache,
+                    onClick = {
+                        clearAudioVideoCacheDialog = true
                     }
                 )
             )

@@ -1,0 +1,1003 @@
+/**
+ * vivimusic Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+package com.music.vivi.ui.player
+
+import android.app.Activity
+import android.graphics.Color as AndroidColor
+import android.view.TextureView
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import coil3.compose.AsyncImage
+import com.music.vivi.R
+import com.music.vivi.constants.SliderStyle
+import com.music.vivi.models.MediaMetadata
+import com.music.vivi.ui.component.ExpressiveWavySlider
+import com.music.vivi.ui.component.PlayerSliderTrack
+import com.music.vivi.ui.component.ScaledDefaultSliderTrack
+import com.music.vivi.ui.component.SquigglySlider
+import com.music.vivi.ui.component.ThinSlider
+import com.music.vivi.ui.component.WavySlider
+import com.music.vivi.ui.component.scaledSlimSliderHeight
+import com.music.vivi.ui.component.scaledThinSliderHeight
+import com.music.vivi.ui.component.scaledWavySliderStrokeWidth
+import com.music.vivi.ui.component.scaledWavySliderThumbRadius
+import com.music.vivi.ui.utils.rememberReducedMotion
+import com.music.vivi.utils.MediaFormatMode
+import com.music.vivi.utils.ResolvedVideoStream
+import com.music.vivi.utils.makeTimeString
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import timber.log.Timber
+import kotlin.math.abs
+
+/**
+ * Hardware-accelerated muted ExoPlayer + TextureView video surface synchronized
+ * to MusicService's primary audio clock. Supports Fit / Fill framing and instant
+ * quality hot-swapping without interrupting audio playback.
+ */
+@Composable
+fun MusicVideoSurface(
+    stream: ResolvedVideoStream?,
+    fallbackArtworkUrl: String?,
+    isAudioPlaying: Boolean,
+    isSurfaceVisible: Boolean,
+    audioPositionProvider: () -> Long,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    isLoadingStream: Boolean = false,
+    onStreamError: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleResumed by remember { mutableStateOf(true) }
+    var isVideoReady by remember(stream?.url) { mutableStateOf(false) }
+    var isVideoBuffering by remember(stream?.url) { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isLifecycleResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isLifecycleResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val httpDataSourceFactory = remember {
+        DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
+    }
+
+    val exoPlayer = remember {
+        val mediaSourceFactory = DefaultMediaSourceFactory(httpDataSourceFactory)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(1_500, 15_000, 750, 1_500)
+                    .build()
+            )
+            .build()
+            .apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_OFF
+            }
+    }
+
+    val aspectRatioFrameLayout = remember {
+        AspectRatioFrameLayout(context).apply {
+            this.resizeMode = resizeMode
+            setBackgroundColor(AndroidColor.BLACK)
+        }
+    }
+
+    val shouldPlayVideo = isAudioPlaying && isSurfaceVisible && isLifecycleResumed && stream != null
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
+                    aspectRatioFrameLayout.setAspectRatio(ratio)
+                }
+            }
+
+            override fun onRenderedFirstFrame() {
+                isVideoReady = true
+                isVideoBuffering = false
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isVideoBuffering = playbackState == Player.STATE_BUFFERING
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Timber.tag("MusicVideoSurface").w(error, "Video ExoPlayer error")
+                isVideoBuffering = false
+                onStreamError()
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(resizeMode) {
+        aspectRatioFrameLayout.resizeMode = resizeMode
+        exoPlayer.videoScalingMode = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+        } else {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        }
+    }
+
+    // Load or hot-swap video stream at the current audio timestamp
+    LaunchedEffect(stream?.url) {
+        val targetStream = stream
+        if (targetStream == null) {
+            isVideoReady = false
+            isVideoBuffering = false
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+            return@LaunchedEffect
+        }
+
+        isVideoReady = false
+        isVideoBuffering = true
+        httpDataSourceFactory.setDefaultRequestProperties(targetStream.headers)
+        targetStream.headers["User-Agent"]?.let { ua ->
+            httpDataSourceFactory.setUserAgent(ua)
+        }
+
+        val startPosMs = audioPositionProvider().coerceAtLeast(0L)
+        val mediaItem = MediaItem.Builder()
+            .setUri(targetStream.url)
+            .build()
+        exoPlayer.setMediaItem(mediaItem, startPosMs)
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = shouldPlayVideo
+    }
+
+    // Mirror audio play/pause state & snap immediately when resuming
+    LaunchedEffect(shouldPlayVideo) {
+        if (shouldPlayVideo) {
+            val targetPos = audioPositionProvider().coerceAtLeast(0L)
+            if (abs(exoPlayer.currentPosition - targetPos) > 400L) {
+                exoPlayer.seekTo(targetPos)
+            }
+        }
+        exoPlayer.playWhenReady = shouldPlayVideo
+    }
+
+    // Periodic drift correction loop keeping video tightly locked to audio clock
+    LaunchedEffect(stream?.url, isSurfaceVisible, isLifecycleResumed) {
+        if (stream == null || !isSurfaceVisible || !isLifecycleResumed) return@LaunchedEffect
+        while (isActive) {
+            delay(450L)
+            val audioPos = audioPositionProvider().coerceAtLeast(0L)
+            val videoPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val videoDuration = exoPlayer.duration
+            val drift = abs(videoPos - audioPos)
+            if (drift > 400L && (videoDuration == C.TIME_UNSET || audioPos < videoDuration)) {
+                exoPlayer.seekTo(audioPos)
+            }
+        }
+    }
+
+    val videoAlpha by animateFloatAsState(
+        targetValue = if (isVideoReady) 1f else 0f,
+        animationSpec = tween(durationMillis = 260),
+        label = "musicVideoAlpha",
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.background(Color.Black),
+    ) {
+        if (!fallbackArtworkUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = fallbackArtworkUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(1f - videoAlpha * 0.85f),
+            )
+        }
+
+        AndroidView(
+            factory = { ctx ->
+                aspectRatioFrameLayout.apply {
+                    isEnabled = false
+                    isClickable = false
+                    isFocusable = false
+                    if (childCount == 0) {
+                        val textureView = TextureView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+                        }
+                        addView(textureView)
+                        exoPlayer.setVideoTextureView(textureView)
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(videoAlpha),
+        )
+
+        if (isLoadingStream || (stream != null && (!isVideoReady || isVideoBuffering))) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.52f),
+                shape = CircleShape,
+            ) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier
+                        .padding(10.dp)
+                        .size(24.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Immersive Material 3 Expressive Fullscreen Landscape Video Player.
+ *
+ * Features:
+ * - Pinch-to-zoom AND overlay Fit / Fill toggle button.
+ * - Double-tap left/right for ±10s seek with visual feedback.
+ * - Auto-hiding M3E overlay with title/artist, centered expanding Song/Video switch,
+ *   Fit/Fill button, Three-Dot Menu button, morphing Play/Pause + Skip controls,
+ *   the EXACT selected M3E progress slider style + thickness, and Exit Fullscreen button.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun FullscreenLandscapeVideoPlayer(
+    mediaMetadata: MediaMetadata,
+    activeStream: ResolvedVideoStream?,
+    isLoadingStream: Boolean,
+    isFillMode: Boolean,
+    onSetFillMode: (Boolean) -> Unit,
+    currentMode: MediaFormatMode,
+    loadingMode: MediaFormatMode?,
+    onSelectMode: (MediaFormatMode) -> Unit,
+    onLongPressMode: (MediaFormatMode) -> Unit,
+    isPlaying: Boolean,
+    canSkipPrevious: Boolean,
+    canSkipNext: Boolean,
+    isListenTogetherGuest: Boolean,
+    position: Long,
+    duration: Long,
+    sliderPosition: Long?,
+    onSliderPositionChange: (Long?) -> Unit,
+    onSeekTo: (Long) -> Unit,
+    sliderStyle: SliderStyle,
+    squigglySlider: Boolean,
+    sliderThickness: Float,
+    accentContainerColor: Color,
+    accentContentColor: Color,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onOpenMoreMenu: () -> Unit,
+    onOpenQualitySheet: () -> Unit,
+    onStreamError: () -> Unit,
+    onExitFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var feedbackBadgeText by remember { mutableStateOf<String?>(null) }
+    var feedbackTick by remember { mutableIntStateOf(0) }
+
+    val fitLabel = stringResource(R.string.video_fit_screen)
+    val fillLabel = stringResource(R.string.video_fill_screen)
+    val seekBackLabel = stringResource(R.string.video_seek_back_10s)
+    val seekForwardLabel = stringResource(R.string.video_seek_forward_10s)
+
+    BackHandler(onBack = onExitFullscreen)
+
+    // Hide both status and navigation bars immersively while fullscreen video is open
+    DisposableEffect(Unit) {
+        val window = (context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // Auto-hide controls after 3.5s while playing (never while paused or scrubbing)
+    LaunchedEffect(controlsVisible, isPlaying, isScrubbing, interactionTick) {
+        if (controlsVisible && isPlaying && !isScrubbing) {
+            delay(3500L)
+            controlsVisible = false
+        }
+    }
+
+    // Auto-clear transient Fit/Fill or ±10s feedback pill
+    LaunchedEffect(feedbackTick) {
+        if (feedbackBadgeText != null) {
+            delay(1100L)
+            feedbackBadgeText = null
+        }
+    }
+
+    val resizeMode = if (isFillMode) {
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    } else {
+        AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .testTag("fullscreen_landscape_video_player")
+            .pointerInput(isFillMode) {
+                detectTransformGestures { _, _, zoom, _ ->
+                    if (zoom > 1.08f && !isFillMode) {
+                        onSetFillMode(true)
+                        feedbackBadgeText = fillLabel
+                        feedbackTick++
+                    } else if (zoom < 0.92f && isFillMode) {
+                        onSetFillMode(false)
+                        feedbackBadgeText = fitLabel
+                        feedbackTick++
+                    }
+                }
+            }
+            .pointerInput(position, duration, isListenTogetherGuest) {
+                detectTapGestures(
+                    onTap = {
+                        controlsVisible = !controlsVisible
+                        interactionTick++
+                    },
+                    onDoubleTap = { offset ->
+                        if (isListenTogetherGuest || duration == C.TIME_UNSET || duration <= 0L) return@detectTapGestures
+                        val delta = if (offset.x < size.width / 2f) -10_000L else 10_000L
+                        val nextPos = (position + delta).coerceIn(0L, duration)
+                        onSeekTo(nextPos)
+                        feedbackBadgeText = if (delta < 0) seekBackLabel else seekForwardLabel
+                        feedbackTick++
+                        interactionTick++
+                    },
+                )
+            },
+    ) {
+        MusicVideoSurface(
+            stream = activeStream,
+            fallbackArtworkUrl = mediaMetadata.thumbnailUrl,
+            isAudioPlaying = isPlaying,
+            isSurfaceVisible = true,
+            audioPositionProvider = { sliderPosition ?: position },
+            resizeMode = resizeMode,
+            isLoadingStream = isLoadingStream,
+            onStreamError = onStreamError,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Transient gesture feedback pill (Fit / Fill / -10s / +10s)
+        AnimatedVisibility(
+            visible = feedbackBadgeText != null,
+            enter = fadeIn(motionScheme.fastEffectsSpec()),
+            exit = fadeOut(motionScheme.fastEffectsSpec()),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 74.dp),
+        ) {
+            feedbackBadgeText?.let { msg ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+
+        // Auto-hiding Material 3 Expressive overlay
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(motionScheme.fastEffectsSpec()),
+            exit = fadeOut(motionScheme.defaultEffectsSpec()),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Top & bottom subtle gradient scrims for crisp legibility over bright video frames
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.74f), Color.Transparent)
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(152.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f))
+                            )
+                        )
+                )
+
+                // Top Bar: Track Title/Artist | Centered Expanding Song/Video Switch | Fit/Fill + 3-Dot Menu
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxWidth(0.32f),
+                    ) {
+                        Text(
+                            text = mediaMetadata.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val artistLine = mediaMetadata.artists.joinToString(", ") { it.name }
+                        if (artistLine.isNotBlank()) {
+                            Text(
+                                text = artistLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.82f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    AudioVideoSwitchBar(
+                        currentMode = currentMode,
+                        loadingMode = loadingMode,
+                        enabled = !isListenTogetherGuest,
+                        activeContainerColor = accentContainerColor,
+                        activeContentColor = accentContentColor,
+                        inactiveContainerColor = Color.White.copy(alpha = 0.18f),
+                        inactiveContentColor = Color.White,
+                        onSelectMode = { mode ->
+                            interactionTick++
+                            onSelectMode(mode)
+                        },
+                        onLongPressMode = { mode ->
+                            interactionTick++
+                            onLongPressMode(mode)
+                        },
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    ) {
+                        FilledIconButton(
+                            onClick = {
+                                val next = !isFillMode
+                                onSetFillMode(next)
+                                feedbackBadgeText = if (next) fillLabel else fitLabel
+                                feedbackTick++
+                                interactionTick++
+                            },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color.White.copy(alpha = 0.18f),
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("fullscreen_fit_fill_button"),
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isFillMode) R.drawable.ic_fit_screen else R.drawable.crop
+                                ),
+                                contentDescription = if (isFillMode) fitLabel else fillLabel,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+
+                        FilledIconButton(
+                            onClick = {
+                                interactionTick++
+                                onOpenMoreMenu()
+                            },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color.White.copy(alpha = 0.18f),
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("fullscreen_more_menu_button"),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.more_vert),
+                                contentDescription = stringResource(R.string.more_options),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Center Expressive Transport Controls
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.Center),
+                ) {
+                    FilledIconButton(
+                        onClick = {
+                            interactionTick++
+                            onSkipPrevious()
+                        },
+                        enabled = canSkipPrevious && !isListenTogetherGuest,
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.45f),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color.Black.copy(alpha = 0.25f),
+                            disabledContentColor = Color.White.copy(alpha = 0.4f),
+                        ),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .testTag("fullscreen_skip_previous_button"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.skip_previous),
+                            contentDescription = stringResource(R.string.mini_player_btn_previous),
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+
+                    val playCorner by animateDpAsState(
+                        targetValue = if (isPlaying) 20.dp else 34.dp,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                        label = "fullscreenPlayCorner",
+                    )
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val isPlayPressed by playInteraction.collectIsPressedAsState()
+                    val playScale by animateFloatAsState(
+                        targetValue = if (!reducedMotion && isPlayPressed) 0.92f else 1f,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                        label = "fullscreenPlayScale",
+                    )
+
+                    FilledIconButton(
+                        onClick = {
+                            interactionTick++
+                            onTogglePlayPause()
+                        },
+                        enabled = !isListenTogetherGuest,
+                        interactionSource = playInteraction,
+                        shape = RoundedCornerShape(playCorner),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = accentContainerColor,
+                            contentColor = accentContentColor,
+                        ),
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(RoundedCornerShape(playCorner))
+                            .testTag("fullscreen_play_pause_button"),
+                    ) {
+                        Icon(
+                            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                            contentDescription = stringResource(R.string.mini_player_btn_play_pause),
+                            modifier = Modifier
+                                .size((34 * playScale).dp),
+                        )
+                    }
+
+                    FilledIconButton(
+                        onClick = {
+                            interactionTick++
+                            onSkipNext()
+                        },
+                        enabled = canSkipNext && !isListenTogetherGuest,
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.45f),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color.Black.copy(alpha = 0.25f),
+                            disabledContentColor = Color.White.copy(alpha = 0.4f),
+                        ),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .testTag("fullscreen_skip_next_button"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.skip_next),
+                            contentDescription = stringResource(R.string.mini_player_btn_next),
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+
+                // Bottom Bar: Active M3E Progress Slider (exact user-selected style) + Timestamps + Quality Pill + Exit Fullscreen
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                ) {
+                    FullscreenM3eProgressSlider(
+                        style = sliderStyle,
+                        squigglySlider = squigglySlider,
+                        sliderThickness = sliderThickness,
+                        position = sliderPosition ?: position,
+                        duration = duration,
+                        isPlaying = isPlaying,
+                        enabled = !isListenTogetherGuest,
+                        activeColor = accentContainerColor,
+                        onValueChange = { next ->
+                            isScrubbing = true
+                            interactionTick++
+                            onSliderPositionChange(next)
+                        },
+                        onValueChangeFinished = {
+                            val target = sliderPosition
+                            if (target != null && duration != C.TIME_UNSET && duration > 0L) {
+                                onSeekTo(target)
+                            }
+                            onSliderPositionChange(null)
+                            isScrubbing = false
+                            interactionTick++
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = makeTimeString(sliderPosition ?: position),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = " / ",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.6f),
+                            )
+                            Text(
+                                text = if (duration != C.TIME_UNSET && duration > 0L) {
+                                    makeTimeString(duration)
+                                } else {
+                                    "0:00"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (activeStream != null) {
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            interactionTick++
+                                            onOpenQualitySheet()
+                                        }
+                                        .testTag("fullscreen_quality_badge_button"),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.high_quality),
+                                            contentDescription = stringResource(R.string.video_quality_title),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = buildString {
+                                                append(activeStream.shortLabel)
+                                                activeStream.badgeText?.let { append(" $it") }
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                            }
+
+                            FilledIconButton(
+                                onClick = onExitFullscreen,
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.18f),
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("fullscreen_exit_button"),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.fullscreen_exit),
+                                    contentDescription = stringResource(R.string.video_fullscreen_exit),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Renders the exact M3E progress slider style selected in Player Appearance settings
+ * (`DEFAULT`, `WAVY`, `Squiggly`, `SLIM`, `EXPRESSIVE`, `THIN`) + configured thickness,
+ * tuned for crisp contrast over the fullscreen video scrim.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FullscreenM3eProgressSlider(
+    style: SliderStyle,
+    squigglySlider: Boolean,
+    sliderThickness: Float,
+    position: Long,
+    duration: Long,
+    isPlaying: Boolean,
+    enabled: Boolean,
+    activeColor: Color,
+    onValueChange: (Long) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val maxDuration = if (duration == C.TIME_UNSET || duration <= 0L) 0f else duration.toFloat()
+    val currentValue = position.toFloat().coerceIn(0f, maxDuration.coerceAtLeast(0f))
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = activeColor,
+        activeTrackColor = activeColor,
+        inactiveTrackColor = Color.White.copy(alpha = 0.34f),
+        activeTickColor = activeColor,
+        inactiveTickColor = Color.White.copy(alpha = 0.34f),
+    )
+
+    when (style) {
+        SliderStyle.DEFAULT -> {
+            Slider(
+                value = currentValue,
+                valueRange = 0f..maxDuration,
+                onValueChange = { if (enabled) onValueChange(it.toLong()) },
+                onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+                enabled = enabled,
+                colors = sliderColors,
+                track = { sliderState ->
+                    ScaledDefaultSliderTrack(
+                        sliderState = sliderState,
+                        colors = sliderColors,
+                        enabled = enabled,
+                        thicknessScale = sliderThickness,
+                    )
+                },
+                modifier = modifier,
+            )
+        }
+
+        SliderStyle.WAVY -> {
+            if (squigglySlider) {
+                SquigglySlider(
+                    value = currentValue,
+                    valueRange = 0f..maxDuration,
+                    onValueChange = { if (enabled) onValueChange(it.toLong()) },
+                    onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+                    colors = sliderColors,
+                    isPlaying = isPlaying,
+                    strokeWidth = scaledWavySliderStrokeWidth(5.dp, sliderThickness),
+                    modifier = modifier,
+                )
+            } else {
+                WavySlider(
+                    value = currentValue,
+                    valueRange = 0f..maxDuration,
+                    onValueChange = { if (enabled) onValueChange(it.toLong()) },
+                    onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+                    colors = sliderColors,
+                    isPlaying = isPlaying,
+                    strokeWidth = scaledWavySliderStrokeWidth(4.dp, sliderThickness),
+                    thumbRadius = scaledWavySliderThumbRadius(sliderThickness),
+                    modifier = modifier,
+                )
+            }
+        }
+
+        SliderStyle.SLIM -> {
+            val interactionSource = remember { MutableInteractionSource() }
+            val isDragged by interactionSource.collectIsDraggedAsState()
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val trackHeight by animateDpAsState(
+                targetValue = scaledSlimSliderHeight(isActive = isDragged || isPressed, scale = sliderThickness),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "fullscreenSlimTrackHeight",
+            )
+            Slider(
+                value = currentValue,
+                valueRange = 0f..maxDuration,
+                onValueChange = { if (enabled) onValueChange(it.toLong()) },
+                onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+                enabled = enabled,
+                interactionSource = interactionSource,
+                thumb = { Spacer(Modifier.size(0.dp)) },
+                track = { sliderState ->
+                    PlayerSliderTrack(
+                        sliderState = sliderState,
+                        trackHeight = trackHeight,
+                        colors = sliderColors,
+                    )
+                },
+                modifier = modifier,
+            )
+        }
+
+        SliderStyle.EXPRESSIVE -> {
+            ExpressiveWavySlider(
+                value = { currentValue },
+                onValueChange = { if (enabled) onValueChange(it.toLong()) },
+                onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+                valueRange = 0f..maxDuration,
+                enabled = enabled,
+                isPlaying = isPlaying,
+                activeTrackColor = activeColor,
+                thumbColor = activeColor,
+                strokeWidth = scaledWavySliderStrokeWidth(5.dp, sliderThickness),
+                thumbRadius = scaledWavySliderThumbRadius(sliderThickness),
+                modifier = modifier,
+            )
+        }
+
+        SliderStyle.THIN -> {
+            ThinSlider(
+                value = currentValue,
+                valueRange = 0f..maxDuration,
+                onValueChange = { if (enabled) onValueChange(it.toLong()) },
+                onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+                enabled = enabled,
+                colors = sliderColors,
+                idleHeight = scaledThinSliderHeight(isActive = false, scale = sliderThickness),
+                activeHeight = scaledThinSliderHeight(isActive = true, scale = sliderThickness),
+                modifier = modifier,
+            )
+        }
+    }
+}

@@ -235,6 +235,9 @@ fun Queue(
     showInlineLyrics: Boolean,
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
     onToggleLyrics: () -> Unit = {},
+    isVideoMode: Boolean = false,
+    videoQualityLabel: String? = null,
+    onSelectVideoQuality: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val motionScheme = MaterialTheme.motionScheme
@@ -523,7 +526,10 @@ fun Queue(
                                             }
                                         }
                                     },
-                                    onDismiss = menuState::dismiss
+                                    onDismiss = menuState::dismiss,
+                                    isVideoMode = isVideoMode,
+                                    videoQualityLabel = videoQualityLabel,
+                                    onSelectVideoQuality = onSelectVideoQuality,
                                 )
                             }
                         },
@@ -839,7 +845,10 @@ fun Queue(
                                                 }
                                             }
                                         },
-                                        onDismiss = menuState::dismiss
+                                        onDismiss = menuState::dismiss,
+                                        isVideoMode = isVideoMode,
+                                        videoQualityLabel = videoQualityLabel,
+                                        onSelectVideoQuality = onSelectVideoQuality,
                                     )
                                 }
                             }

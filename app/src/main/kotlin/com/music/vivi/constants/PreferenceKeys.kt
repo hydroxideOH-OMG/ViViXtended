@@ -160,6 +160,39 @@ enum class AudioQuality {
     LOW,
 }
 
+// M3E Song / Video switch & video playback quality
+val AudioVideoSwitchEnabledKey = booleanPreferencesKey("audioVideoSwitchEnabled")
+val AudioVideoAutoMatchKey = booleanPreferencesKey("audioVideoAutoMatch")
+val VideoQualityWifiKey = stringPreferencesKey("videoQualityWifi")
+val VideoQualityMobileKey = stringPreferencesKey("videoQualityMobile")
+
+enum class VideoQuality(val height: Int?) {
+    AUTO(null),
+    Q_144P(144),
+    Q_240P(240),
+    Q_360P(360),
+    Q_480P(480),
+    Q_720P(720),
+    Q_1080P(1080),
+    Q_1440P(1440),
+    Q_2160P(2160);
+
+    companion object {
+        fun fromHeight(height: Int?): VideoQuality =
+            when {
+                height == null -> AUTO
+                height >= 2160 -> Q_2160P
+                height >= 1440 -> Q_1440P
+                height >= 1080 -> Q_1080P
+                height >= 720 -> Q_720P
+                height >= 480 -> Q_480P
+                height >= 360 -> Q_360P
+                height >= 240 -> Q_240P
+                else -> Q_144P
+            }
+    }
+}
+
 val AudioOffload = booleanPreferencesKey("enableOffload")
 val AudioTrackPlaybackParamsKey = booleanPreferencesKey("audioTrackPlaybackParams")
 val PlaybackTempoKey = floatPreferencesKey("playback_tempo")

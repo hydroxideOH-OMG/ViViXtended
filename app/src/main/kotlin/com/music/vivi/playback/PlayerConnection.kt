@@ -21,6 +21,7 @@ import com.music.vivi.extensions.currentMetadata
 import com.music.vivi.extensions.getCurrentQueueIndex
 import com.music.vivi.extensions.getQueueWindows
 import com.music.vivi.extensions.metadata
+import com.music.vivi.extensions.toMediaItem
 import com.music.vivi.extensions.togglePlayPause
 import com.music.vivi.models.MediaMetadata
 import com.music.vivi.playback.MusicService.MusicBinder
@@ -528,6 +529,66 @@ class PlayerConnection(
             service.cancelCrossfadeIfActive()
             player.seekToDefaultPosition(index)
             player.playWhenReady = true
+        }
+    }
+
+    /**
+     * Replaces the currently playing queue item in-place (e.g., Song <-> Music Video)
+     * while preserving the playback timestamp and play/pause state.
+     */
+    fun swapCurrentMediaItemInPlace(
+        targetMetadata: MediaMetadata,
+        preservePosition: Boolean = true,
+    ) {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) {
+            Timber.tag(TAG).d("swapCurrentMediaItemInPlace blocked - Listen Together guest")
+            return
+        }
+        try {
+            val p = attachedPlayer ?: player
+            val currentIndex = p.currentMediaItemIndex
+            if (currentIndex == androidx.media3.common.C.INDEX_UNSET || currentIndex !in 0 until p.mediaItemCount) {
+                Timber.tag(TAG).w("swapCurrentMediaItemInPlace: invalid index=$currentIndex")
+                return
+            }
+            val currentPos = p.currentPosition.coerceAtLeast(0L)
+            val wasPlaying = p.playWhenReady
+
+            service.cancelCrossfadeIfActive()
+            runCatching {
+                database.query {
+                    insert(targetMetadata)
+                }
+            }
+
+            val mediaItem = targetMetadata.toMediaItem()
+            val targetPos = if (preservePosition) {
+                if (targetMetadata.duration > 0) {
+                    val maxPos = (targetMetadata.duration * 1000L - 1500L).coerceAtLeast(0L)
+                    currentPos.coerceAtMost(maxPos)
+                } else {
+                    currentPos
+                }
+            } else {
+                0L
+            }
+
+            p.replaceMediaItem(currentIndex, mediaItem)
+            if (targetPos > 0L) {
+                p.seekTo(currentIndex, targetPos)
+            }
+            if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) {
+                p.prepare()
+            }
+            p.playWhenReady = wasPlaying
+
+            mediaMetadata.value = targetMetadata
+            queueWindows.value = p.getQueueWindows()
+            currentMediaItemIndex.value = p.currentMediaItemIndex
+            currentWindowIndex.value = p.getCurrentQueueIndex()
+            updateCanSkipPreviousAndNext()
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in swapCurrentMediaItemInPlace")
         }
     }
 
