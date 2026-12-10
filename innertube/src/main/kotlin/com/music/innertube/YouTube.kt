@@ -70,13 +70,18 @@ import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSuggestionPage
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
+import com.music.innertube.utils.YouTubeLyricsExtractor
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.Proxy
 import kotlin.random.Random
@@ -657,9 +662,14 @@ object YouTube {
             setLogin = true
         ).body<BrowseResponse>()
         val base = response.contents?.twoColumnBrowseResultsRenderer?.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
-        val header = base?.musicResponsiveHeaderRenderer ?: base?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer
+        val editableRenderer = base?.musicEditablePlaylistDetailHeaderRenderer
+            ?: response.header?.musicEditablePlaylistDetailHeaderRenderer
+        val header = base?.musicResponsiveHeaderRenderer
+            ?: editableRenderer?.header?.musicResponsiveHeaderRenderer
+        val detailHeader = editableRenderer?.header?.musicDetailHeaderRenderer
+            ?: response.header?.musicDetailHeaderRenderer
 
-        val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
+        val editable = editableRenderer != null
         val secondarySectionList = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
 
         var relatedTitle: String? = null
@@ -690,15 +700,19 @@ object YouTube {
 
         // Safely extract header title — null means the API response is unrecognisable
         val title = header?.title?.runs?.firstOrNull()?.text
+            ?: detailHeader?.title?.runs?.firstOrNull()?.text
             ?: throw IllegalStateException("Playlist title not found for id=$playlistId (header=${header != null})")
 
         // Thumbnail is optional — fall back to empty string rather than crashing
-        val thumbnailUrl = header.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+        val thumbnailUrl = header?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+            ?: detailHeader?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
             ?: ""
 
         // shuffleEndpoint is NOT guaranteed — remove !! to avoid NPE
-        val shuffleEndpoint = header.buttons.lastOrNull()?.menuRenderer?.items?.firstOrNull()
+        val shuffleEndpoint = header?.buttons?.lastOrNull()?.menuRenderer?.items?.firstOrNull()
             ?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint
+            ?: detailHeader?.menu?.menuRenderer?.items?.firstOrNull()
+                ?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint
 
         val sectionListContents = response.contents?.twoColumnBrowseResultsRenderer
             ?.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents
@@ -707,35 +721,47 @@ object YouTube {
         val secondarySectionListContents = response.contents?.twoColumnBrowseResultsRenderer
             ?.secondaryContents?.sectionListRenderer?.contents
 
-        // Debug: log what each source returns
         val descFromShelf = sectionListContents?.firstNotNullOfOrNull {
             it.musicDescriptionShelfRenderer?.description?.runs?.joinToString("") { run -> run.text }
-        }
+        }?.trim()?.takeIf { it.isNotEmpty() }
         val descFromSecondaryShelf = secondarySectionListContents?.firstNotNullOfOrNull {
             it.musicDescriptionShelfRenderer?.description?.runs?.joinToString("") { run -> run.text }
-        }
-        val descFromHeader = header.description?.musicDescriptionShelfRenderer?.description?.runs?.joinToString("") { it.text }
-        val descFromEditable = base?.musicEditablePlaylistDetailHeaderRenderer
-            ?.header?.musicDetailHeaderRenderer
+        }?.trim()?.takeIf { it.isNotEmpty() }
+        val descFromHeader = header?.description?.musicDescriptionShelfRenderer?.description?.runs?.joinToString("") { it.text }
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        val descFromEditableDetail = editableRenderer?.header?.musicDetailHeaderRenderer
             ?.description?.runs?.joinToString("") { it.text }
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        val descFromEditableEditHeader = editableRenderer?.editHeader?.musicPlaylistEditHeaderRenderer
+            ?.editDescription?.runs?.joinToString("") { it.text }
+            ?.trim()?.takeIf { it.isNotEmpty() }
         val descFromTopLevel = response.header?.musicDetailHeaderRenderer
             ?.description?.runs?.joinToString("") { it.text }
+            ?.trim()?.takeIf { it.isNotEmpty() }
         val descFromMicroformat = response.microformat?.microformatDataRenderer?.description
+            ?.trim()?.takeIf { it.isNotEmpty() }
 
-        val description: String? = descFromShelf ?: descFromSecondaryShelf ?: descFromHeader ?: descFromEditable ?: descFromTopLevel ?: descFromMicroformat
-        val facepileAuthor = header.facepile?.getAuthorName()?.let { authorName ->
+        val description: String? = descFromShelf
+            ?: descFromSecondaryShelf
+            ?: descFromHeader
+            ?: descFromEditableDetail
+            ?: descFromEditableEditHeader
+            ?: descFromTopLevel
+            ?: descFromMicroformat
+        val facepileAuthor = header?.facepile?.getAuthorName()?.let { authorName ->
             Artist(
                 name = authorName,
                 id = header.facepile.getAuthorBrowseId()
             )
         }
-        val straplineAuthor = header.straplineTextOne?.runs?.firstOrNull()?.let {
+        val straplineAuthor = header?.straplineTextOne?.runs?.firstOrNull()?.let {
             Artist(
                 name = it.text,
                 id = it.navigationEndpoint?.browseEndpoint?.browseId
             )
         }
-        val subtitleAuthor = header.subtitle.runs?.let { runs ->
+        val subtitleRuns = header?.subtitle?.runs ?: detailHeader?.subtitle?.runs
+        val subtitleAuthor = subtitleRuns?.let { runs ->
             runs.find { it.navigationEndpoint?.browseEndpoint?.browseId != null }?.let {
                 Artist(
                     name = it.text,
@@ -761,20 +787,20 @@ object YouTube {
         }
         val author = facepileAuthor ?: straplineAuthor ?: subtitleAuthor
 
-        val authorThumbnailUrl = header.facepile?.getAuthorThumbnailUrl()
-            ?: header.straplineThumbnail?.musicThumbnailRenderer?.getThumbnailUrl()
-            ?: header.straplineThumbnail?.croppedSquareThumbnailRenderer?.getThumbnailUrl()
+        val authorThumbnailUrl = header?.facepile?.getAuthorThumbnailUrl()
+            ?: header?.straplineThumbnail?.musicThumbnailRenderer?.getThumbnailUrl()
+            ?: header?.straplineThumbnail?.croppedSquareThumbnailRenderer?.getThumbnailUrl()
 
         PlaylistPage(
             playlist = PlaylistItem(
                 id = playlistId,
                 title = title,
                 author = author,
-                songCountText = header.secondSubtitle?.runs?.firstOrNull()?.text,
+                songCountText = (header?.secondSubtitle ?: detailHeader?.secondSubtitle)?.runs?.firstOrNull()?.text,
                 thumbnail = thumbnailUrl,
                 playEndpoint = null,
                 shuffleEndpoint = shuffleEndpoint,
-                radioEndpoint = header.buttons.getOrNull(2)?.menuRenderer?.items?.find {
+                radioEndpoint = header?.buttons?.getOrNull(2)?.menuRenderer?.items?.find {
                     it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
                 }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
                 isEditable = editable,
@@ -1466,6 +1492,12 @@ object YouTube {
 
     suspend fun renamePlaylist(playlistId: String, name: String) = runCatching {
         innerTube.renamePlaylist(WEB_REMIX, playlistId, name)
+        Unit
+    }
+
+    suspend fun setPlaylistDescription(playlistId: String, description: String): Result<Unit> = runCatching {
+        innerTube.setPlaylistDescription(WEB_REMIX, playlistId, description)
+        Unit
     }
 
     suspend fun uploadCustomThumbnailLink(playlistId: String, image: ByteArray) = runCatching {
@@ -1487,12 +1519,23 @@ object YouTube {
         innerTube.deletePlaylist(WEB_REMIX, playlistId)
     }
 
-    suspend fun player(videoId: String, playlistId: String? = null, client: YouTubeClient, signatureTimestamp: Int? = null, poToken: String? = null): Result<PlayerResponse> = runCatching {
-        innerTube.player(client, videoId, playlistId, signatureTimestamp, poToken).body<PlayerResponse>()
+    suspend fun player(
+        videoId: String,
+        playlistId: String? = null,
+        client: YouTubeClient,
+        signatureTimestamp: Int? = null,
+        poToken: String? = null,
+        authOverride: InnerTube.AuthSnapshot? = null,
+    ): Result<PlayerResponse> = runCatching {
+        innerTube.player(client, videoId, playlistId, signatureTimestamp, poToken, authOverride).body<PlayerResponse>()
     }
 
+    val isLoggedIn: Boolean
+        get() = innerTube.isLoggedIn
 
+    fun captureAuthSnapshot(): InnerTube.AuthSnapshot = innerTube.captureAuthSnapshot()
 
+    fun hasSapCookieAuth(cookie: String? = this.cookie): Boolean = innerTube.hasSapCookieAuth(cookie)
 
     fun generateCpn(): String = (1..16).map {
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[Random.Default.nextInt(
@@ -1500,6 +1543,59 @@ object YouTube {
             64
         )]
     }.joinToString("")
+
+    suspend fun registerPlaybackWithSession(
+        playbackTrackingUrl: String,
+        clientPlaybackNonce: String,
+        currentMediaTime: String,
+        format: Int?,
+        authSnapshot: InnerTube.AuthSnapshot,
+        playlistId: String? = null,
+    ): Boolean = runCatching {
+        val response = innerTube.registerPlaybackWithSession(
+            client = WEB_REMIX,
+            url = playbackTrackingUrl,
+            cpn = clientPlaybackNonce,
+            playlistId = playlistId,
+            authOverride = authSnapshot,
+            currentMediaTime = currentMediaTime,
+            final = false,
+            format = format,
+        )
+        response.status.isSuccess()
+    }.getOrElse { e ->
+        if (e is CancellationException) throw e
+        false
+    }
+
+    suspend fun registerWatchtimeWithSession(
+        watchtimeTrackingUrl: String,
+        clientPlaybackNonce: String,
+        startTimes: String,
+        endTimes: String,
+        currentMediaTime: String,
+        realTime: String,
+        final: Boolean,
+        format: Int?,
+        authSnapshot: InnerTube.AuthSnapshot,
+    ): Boolean = runCatching {
+        val response = innerTube.registerWatchtimeWithSession(
+            client = WEB_REMIX,
+            url = watchtimeTrackingUrl,
+            cpn = clientPlaybackNonce,
+            startTimes = startTimes,
+            endTimes = endTimes,
+            currentMediaTime = currentMediaTime,
+            realTime = realTime,
+            final = final,
+            format = format,
+            authOverride = authSnapshot,
+        )
+        response.status.isSuccess()
+    }.getOrElse { e ->
+        if (e is CancellationException) throw e
+        false
+    }
 
     suspend fun registerPlayback(
         url: String,
@@ -1525,6 +1621,22 @@ object YouTube {
 
     suspend fun registerPlayback(playlistId: String? = null, playbackTracking: String) =
         registerPlayback(url = playbackTracking, playlistId = playlistId)
+
+    private fun findNextLyricsEndpoint(response: NextResponse): BrowseEndpoint? {
+        val tabs = response.contents.singleColumnMusicWatchNextResultsRenderer
+            ?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs
+        val matched = tabs?.firstNotNullOfOrNull { tab ->
+            val tabRenderer = tab.tabRenderer
+            val browseEndpoint = tabRenderer.endpoint?.browseEndpoint
+            val browseId = browseEndpoint?.browseId
+            if (browseId != null && (browseId.startsWith("MPLYt") || tabRenderer.title.equals("Lyrics", ignoreCase = true))) {
+                browseEndpoint
+            } else {
+                null
+            }
+        }
+        return matched ?: tabs?.getOrNull(1)?.tabRenderer?.endpoint?.browseEndpoint
+    }
 
     suspend fun next(endpoint: WatchEndpoint, continuation: String? = null): Result<NextResult> = runCatching {
         val response = innerTube.next(
@@ -1577,7 +1689,7 @@ object YouTube {
                 result.copy(
                     title = title,
                     items = songs + result.items,
-                    lyricsEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.getOrNull(1)?.tabRenderer?.endpoint?.browseEndpoint,
+                    lyricsEndpoint = findNextLyricsEndpoint(response),
                     relatedEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.getOrNull(2)?.tabRenderer?.endpoint?.browseEndpoint,
                     currentIndex = currentIndex,
                     endpoint = watchPlaylistEndpoint,
@@ -1589,7 +1701,7 @@ object YouTube {
             title = title,
             items = songs,
             currentIndex = currentIndex,
-            lyricsEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.getOrNull(1)?.tabRenderer?.endpoint?.browseEndpoint,
+            lyricsEndpoint = findNextLyricsEndpoint(response),
             relatedEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.getOrNull(2)?.tabRenderer?.endpoint?.browseEndpoint,
             continuation = playlistPanelRenderer.continuations?.getContinuation(),
             endpoint = endpoint,
@@ -1597,66 +1709,61 @@ object YouTube {
         )
     }
 
-    suspend fun lyrics(endpoint: BrowseEndpoint): Result<String?> = runCatching {
-        // Try ANDROID_MUSIC client first for structured and timed lyrics
-        val mobileResponse = runCatching {
-            innerTube.browse(
-                client = ANDROID_MUSIC,
-                browseId = endpoint.browseId,
-                params = endpoint.params,
-                setLogin = true,
-            ).body<BrowseResponse>()
-        }.getOrNull()
-
-        val timedLyrics = mobileResponse?.contents?.elementRenderer
-            ?.newElement?.type?.componentType?.model?.timedLyricsModel?.lyricsData?.timedLyricsData
-
-        if (!timedLyrics.isNullOrEmpty()) {
-            val hasTimestamps = timedLyrics.any { item ->
-                item.cueRange?.startTimeMilliseconds?.let {
-                    if (it is kotlinx.serialization.json.JsonNull) null else it.content.toLongOrNull()
-                } != null
-            }
-
-            val formatted = if (hasTimestamps) {
-                timedLyrics.joinToString("\n") { item ->
-                    val line = item.lyricLine.orEmpty()
-                    val ms = item.cueRange?.startTimeMilliseconds?.let {
-                        if (it is kotlinx.serialization.json.JsonNull) null else it.content.toLongOrNull()
-                    }
-                    if (ms != null) {
-                        val minutes = (ms / 1000) / 60
-                        val seconds = (ms / 1000) % 60
-                        val hundredths = (ms % 1000) / 10
-                        if (line.isEmpty()) {
-                            String.format(java.util.Locale.ROOT, "[%02d:%02d.%02d]", minutes, seconds, hundredths)
-                        } else {
-                            String.format(java.util.Locale.ROOT, "[%02d:%02d.%02d] %s", minutes, seconds, hundredths, line)
-                        }
-                    } else {
-                        line
-                    }
-                }
-            } else {
-                timedLyrics.joinToString("\n") { it.lyricLine.orEmpty() }
-            }
-
-            if (formatted.isNotBlank()) {
-                return@runCatching formatted
-            }
-        }
-
-        // Fallback to WEB_REMIX description shelf renderer
-        val response = innerTube.browse(
-            client = WEB_REMIX,
+    private suspend fun browseRawJson(client: YouTubeClient, endpoint: BrowseEndpoint, setLogin: Boolean): JsonObject {
+        val raw = innerTube.browse(
+            client = client,
             browseId = endpoint.browseId,
             params = endpoint.params,
-            setLogin = true,
-        ).body<BrowseResponse>()
-        response.contents?.sectionListRenderer?.contents
-            ?.firstOrNull { it.musicDescriptionShelfRenderer != null }
-            ?.musicDescriptionShelfRenderer?.description?.runs
-            ?.joinToString(separator = "") { it.text }
+            setLogin = setLogin,
+        ).bodyAsText()
+        return Json.parseToJsonElement(raw).jsonObject
+    }
+
+    suspend fun lyrics(endpoint: BrowseEndpoint): Result<String?> = runCatching {
+        // Try ANDROID_MUSIC client first using flexible JSON extraction for timed lyrics
+        val mobileJson = runCatching {
+            browseRawJson(ANDROID_MUSIC, endpoint, setLogin = true)
+        }.recoverCatching { e ->
+            if (e is CancellationException) throw e
+            browseRawJson(ANDROID_MUSIC, endpoint, setLogin = false)
+        }.getOrNull()
+
+        val androidTimedLines = mobileJson?.let(YouTubeLyricsExtractor::extractTimedLyrics).orEmpty()
+        YouTubeLyricsExtractor.formatTimedLyricsAsLrc(androidTimedLines)?.let { return@runCatching it }
+
+        val androidPlainText = mobileJson?.let(YouTubeLyricsExtractor::extractLyricsText)
+            ?: androidTimedLines.mapNotNull { it.text.trim().takeIf(String::isNotEmpty) }
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString("\n")
+        if (!androidPlainText.isNullOrBlank()) {
+            return@runCatching androidPlainText
+        }
+
+        // Fallback to WEB_REMIX raw JSON extraction
+        val webJson = browseRawJson(WEB_REMIX, endpoint, setLogin = true)
+        val webTimedLines = YouTubeLyricsExtractor.extractTimedLyrics(webJson)
+        YouTubeLyricsExtractor.formatTimedLyricsAsLrc(webTimedLines)?.let { return@runCatching it }
+
+        YouTubeLyricsExtractor.extractLyricsText(webJson)
+            ?: webTimedLines.mapNotNull { it.text.trim().takeIf(String::isNotEmpty) }
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString("\n")
+    }
+
+    suspend fun syncedLyrics(videoId: String): Result<String?> = runCatching {
+        val nextRaw = innerTube.next(
+            client = WEB_REMIX,
+            videoId = videoId,
+            playlistId = null,
+            playlistSetVideoId = null,
+            index = null,
+            params = null,
+            continuation = null,
+        ).bodyAsText()
+        val nextJson = Json.parseToJsonElement(nextRaw).jsonObject
+        val endpoint = YouTubeLyricsExtractor.extractLyricsBrowseEndpoint(nextJson)
+            ?: throw IllegalStateException("Lyrics endpoint not found")
+        lyrics(endpoint).getOrThrow()
     }
 
     suspend fun related(endpoint: BrowseEndpoint): Result<RelatedPage> = runCatching {

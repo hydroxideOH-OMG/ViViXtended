@@ -302,9 +302,9 @@ data class YouTubeClient(
          */
         val ANDROID_MUSIC = YouTubeClient(
             clientName = "ANDROID_MUSIC",
-            clientVersion = "7.02.51",
+            clientVersion = "8.25.52",
             clientId = "21",
-            userAgent = "com.google.android.apps.youtube.music/7.02.51 (Linux; U; Android 14; en_US) gzip",
+            userAgent = "com.google.android.apps.youtube.music/8.25.52 (Linux; U; Android 14) gzip",
             osName = "Android",
             osVersion = "14",
             androidSdkVersion = "34",

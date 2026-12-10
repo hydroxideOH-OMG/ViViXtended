@@ -11,6 +11,7 @@ import com.music.innertube.models.WatchEndpoint
 import com.music.vivi.constants.EnableYouTubeLyricsKey
 import com.music.vivi.utils.dataStore
 import com.music.vivi.utils.get
+import kotlinx.coroutines.CancellationException
 
 object YouTubeLyricsProvider : LyricsProvider {
     override val name = "YouTube Music"
@@ -26,6 +27,17 @@ object YouTubeLyricsProvider : LyricsProvider {
         album: String?,
     ): Result<String> =
         runCatching {
+            val rawSynced = try {
+                YouTube.syncedLyrics(id).getOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (!rawSynced.isNullOrBlank()) {
+                return@runCatching rawSynced
+            }
+
             val nextResult = YouTube.next(WatchEndpoint(videoId = id)).getOrThrow()
             YouTube
                 .lyrics(

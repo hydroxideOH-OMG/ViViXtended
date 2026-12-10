@@ -201,6 +201,7 @@ internal val settingsSearchItems: List<SettingSearchItem> = listOf(
     SettingSearchItem(R.string.hide_video_songs, R.string.content, "settings/content", R.drawable.language),
     SettingSearchItem(R.string.hide_youtube_shorts, R.string.content, "settings/content", R.drawable.language),
     SettingSearchItem(R.string.data_saver, R.string.content, "settings/content", R.drawable.language),
+    SettingSearchItem(R.string.queue_youtube_history_when_offline, R.string.content, "settings/content", R.drawable.history, "offline queue youtube history sync"),
     SettingSearchItem(R.string.show_artist_description, R.string.content, "settings/content", R.drawable.language),
     SettingSearchItem(R.string.show_artist_subscriber_count, R.string.content, "settings/content", R.drawable.language),
     SettingSearchItem(R.string.show_artist_monthly_listeners, R.string.content, "settings/content", R.drawable.language),

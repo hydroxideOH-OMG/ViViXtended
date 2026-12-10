@@ -64,6 +64,7 @@ import com.music.vivi.playback.ExoDownloadService
 import com.music.vivi.playback.queues.ListQueue
 import com.music.vivi.playback.queues.YouTubeQueue
 import com.music.vivi.ui.component.DefaultDialog
+import com.music.vivi.ui.component.EditPlaylistDialog
 import com.music.vivi.ui.component.ExpressiveDownloadProgressIcon
 import com.music.vivi.ui.component.ExpressiveMenuHeaderActionButton
 import com.music.vivi.ui.component.ExpressiveMenuHeaderCard
@@ -77,6 +78,7 @@ import com.music.vivi.utils.PlaylistExporter
 import com.music.vivi.utils.getExportFileUri
 import com.music.vivi.utils.rememberPreference
 import com.music.vivi.utils.saveToPublicDocuments
+import com.music.vivi.utils.updatePlaylistMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -159,29 +161,30 @@ fun PlaylistMenu(
     }
 
     if (showEditDialog) {
-        TextFieldDialog(
-            icon = { Icon(painter = painterResource(R.drawable.edit), contentDescription = null) },
-            title = { Text(text = stringResource(R.string.edit_playlist)) },
-            onDismiss = { showEditDialog = false },
-            initialTextFieldValue =
-            TextFieldValue(
-                playlist.playlist.name,
-                TextRange(playlist.playlist.name.length),
-            ),
-            onDone = { name ->
+        EditPlaylistDialog(
+            initialName = playlist.playlist.name,
+            initialDescription = playlist.playlist.description,
+            onConfirm = { name, description ->
                 onDismiss()
-                database.query {
-                    update(
-                        playlist.playlist.copy(
-                            name = name,
-                            lastUpdateTime = LocalDateTime.now()
-                        )
-                    )
-                }
                 coroutineScope.launch(Dispatchers.IO) {
-                    playlist.playlist.browseId?.let { YouTube.renamePlaylist(it, name) }
+                    val result = updatePlaylistMetadata(
+                        database = database,
+                        playlistEntity = playlist.playlist,
+                        newName = name,
+                        newDescription = description,
+                    )
+                    if (result.isFailure) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.playlist_update_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
                 }
             },
+            onDismiss = { showEditDialog = false },
         )
     }
 

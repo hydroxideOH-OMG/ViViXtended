@@ -102,6 +102,10 @@ data class PlayerResponse(
         val videostatsWatchtimeUrl: VideostatsWatchtimeUrl?,
         @SerialName("atrUrl")
         val atrUrl: AtrUrl?,
+        @SerialName("videostatsScheduledFlushWalltimeSeconds")
+        val videostatsScheduledFlushWalltimeSeconds: List<Int>? = null,
+        @SerialName("videostatsDefaultFlushIntervalSeconds")
+        val videostatsDefaultFlushIntervalSeconds: Int? = null,
     ) {
         @Serializable
         data class VideostatsPlaybackUrl(

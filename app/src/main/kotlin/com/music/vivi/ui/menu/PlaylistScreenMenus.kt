@@ -169,77 +169,87 @@ fun LocalPlaylistMenu(
         }
     }
 
-    val manageItems = listOf(
-        Material3MenuItemData(
-            title = { Text(stringResource(R.string.edit)) },
-            description = { Text(stringResource(R.string.edit_playlist)) },
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.edit),
-                    contentDescription = null
+    val manageItems = buildList {
+        if (playlist.playlist.isEditable) {
+            add(
+                Material3MenuItemData(
+                    title = { Text(stringResource(R.string.edit)) },
+                    description = { Text(stringResource(R.string.edit_playlist)) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.edit),
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        onEdit()
+                        onDismiss()
+                    }
                 )
-            },
-            onClick = {
-                onEdit()
-                onDismiss()
-            }
-        ),
-        Material3MenuItemData(
-            title = { Text(stringResource(R.string.share)) },
-            description = { Text(stringResource(R.string.share_playlist_desc)) },
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.share),
-                    contentDescription = null
-                )
-            },
-            onClick = {
-                val shareText = if (isYouTubePlaylist) {
-                    "https://music.youtube.com/playlist?list=${playlist.playlist.browseId}"
-                } else {
-                    songs.joinToString("\n") { it.song.song.title }
+            )
+        }
+        add(
+            Material3MenuItemData(
+                title = { Text(stringResource(R.string.share)) },
+                description = { Text(stringResource(R.string.share_playlist_desc)) },
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.share),
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    val shareText = if (isYouTubePlaylist) {
+                        "https://music.youtube.com/playlist?list=${playlist.playlist.browseId}"
+                    } else {
+                        songs.joinToString("\n") { it.song.song.title }
+                    }
+                    val sendIntent: Intent = Intent().apply {
+                        action = Intent.ACTION_SEND
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                        type = "text/plain"
+                    }
+                    val shareIntent = Intent.createChooser(sendIntent, null)
+                    context.startActivity(shareIntent)
+                    onDismiss()
                 }
-                val sendIntent: Intent = Intent().apply {
-                    action = Intent.ACTION_SEND
-                    putExtra(Intent.EXTRA_TEXT, shareText)
-                    type = "text/plain"
+            )
+        )
+        add(
+            Material3MenuItemData(
+                title = { Text(stringResource(R.string.export_playlist)) },
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.share),
+                        contentDescription = null
+                    )
+                },
+                onClick = { setShowExportDialog(true) }
+            )
+        )
+        add(
+            Material3MenuItemData(
+                title = {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                },
+                description = { Text(stringResource(R.string.delete_playlist_desc)) },
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.delete),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                },
+                onClick = {
+                    onDelete()
+                    onDismiss()
                 }
-                val shareIntent = Intent.createChooser(sendIntent, null)
-                context.startActivity(shareIntent)
-                onDismiss()
-            }
-        ),
-        Material3MenuItemData(
-            title = { Text(stringResource(R.string.export_playlist)) },
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.share),
-                    contentDescription = null
-                )
-            },
-            onClick = { setShowExportDialog(true) }
-        ),
-        Material3MenuItemData(
-            title = {
-                Text(
-                    text = stringResource(R.string.delete),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            },
-            description = { Text(stringResource(R.string.delete_playlist_desc)) },
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.delete),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            },
-            onClick = {
-                onDelete()
-                onDismiss()
-            }
-        ),
-    )
+            )
+        )
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(

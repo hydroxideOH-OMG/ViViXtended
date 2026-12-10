@@ -1535,4 +1535,11 @@
     <string name="audio_video_cache_pairs">%d cached match pairs</string>
     <string name="clear_audio_video_cache">Clear Song / Video cache</string>
     <string name="clear_audio_video_cache_dialog">Delete all saved Song and Video pairings? Switching between formats will search or prompt again until re-cached.</string>
+
+    <!-- YouTube History Sync & Playlist Description -->
+    <string name="queue_youtube_history_when_offline">Queue YouTube history while offline</string>
+    <string name="queue_youtube_history_when_offline_desc">Save listening reports on this device while offline and send them to YouTube Music when reconnected</string>
+    <string name="queue_youtube_history_paused_desc">Resume listen history in Privacy settings to queue plays while offline</string>
+    <string name="playlist_description_hint">About (optional)</string>
+    <string name="playlist_update_failed">Failed to update playlist</string>
 </resources>

@@ -49,6 +49,12 @@ sealed class Action {
     ) : Action()
 
     @Serializable
+    data class SetPlaylistDescriptionAction(
+        val action: String = "ACTION_SET_PLAYLIST_DESCRIPTION",
+        val playlistDescription: String
+    ) : Action()
+
+    @Serializable
     data class SetCustomThumbnailAction(
         val action: String = "ACTION_SET_CUSTOM_THUMBNAIL",
         val addedCustomThumbnail: AddedCustomThumbnail

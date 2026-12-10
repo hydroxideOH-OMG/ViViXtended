@@ -1595,7 +1595,8 @@ interface DatabaseDao {
                 remoteSongCount = playlistItem.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
                 playEndpointParams = playlistItem.playEndpoint?.params,
                 shuffleEndpointParams = playlistItem.shuffleEndpoint?.params,
-                radioEndpointParams = playlistItem.radioEndpoint?.params
+                radioEndpointParams = playlistItem.radioEndpoint?.params,
+                description = playlistItem.description ?: playlistEntity.description,
             )
         )
     }

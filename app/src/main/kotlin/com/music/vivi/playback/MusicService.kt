@@ -123,12 +123,17 @@ import com.music.vivi.constants.DiscordTokenKey
 import com.music.vivi.constants.DiscordUseDetailsKey
 import com.music.vivi.constants.EnableDiscordRPCKey
 import com.music.vivi.constants.EnableLastFMScrobblingKey
+import com.music.vivi.constants.DataSyncIdKey
 import com.music.vivi.constants.HideExplicitKey
 import com.music.vivi.constants.HideVideoSongsKey
 import com.music.vivi.constants.HistoryDuration
+import com.music.vivi.constants.InnerTubeCookieKey
 import com.music.vivi.constants.LastFMSessionKey
 import com.music.vivi.constants.LastFMUseNowPlaying
+import com.music.vivi.constants.QueueYouTubeHistoryWhenOfflineKey
 import com.music.vivi.constants.StopMusicOnTaskClearKey
+import com.music.vivi.constants.VisitorDataKey
+import com.music.vivi.constants.YtmSyncKey
 import com.music.vivi.constants.MediaSessionConstants.CommandToggleLike
 import com.music.vivi.constants.MediaSessionConstants.CommandToggleRepeatMode
 import com.music.vivi.constants.MediaSessionConstants.CommandToggleShuffle
@@ -200,6 +205,12 @@ import com.music.vivi.models.PersistPlayerState
 import com.music.vivi.models.PersistQueue
 import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.audio.SilenceDetectorAudioProcessor
+import com.music.vivi.playback.reporting.DataStorePendingYouTubeHistoryBacking
+import com.music.vivi.playback.reporting.PendingYouTubePlaybackReportStore
+import com.music.vivi.playback.reporting.PlaybackReportingResource
+import com.music.vivi.playback.reporting.PlaybackTrackingInfo
+import com.music.vivi.playback.reporting.ViViXYouTubePlaybackTrackingGateway
+import com.music.vivi.playback.reporting.YouTubePlaybackReporter
 import com.music.vivi.playback.queues.EmptyQueue
 import com.music.vivi.playback.queues.ListQueue
 import com.music.vivi.playback.queues.Queue
@@ -244,12 +255,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlin.coroutines.coroutineContext
 import kotlin.math.pow
@@ -522,6 +535,25 @@ class MusicService :
      */
     val playbackRegistered = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
+    private data class PlaybackTrackingSnapshot(
+        val clientName: String,
+        val formatItag: Int?,
+        val tracking: PlaybackTrackingInfo?,
+    )
+
+    private val trackPlaybackTrackingCache = ConcurrentHashMap<String, PlaybackTrackingSnapshot>()
+    @Volatile
+    private var ytmSyncEnabled = true
+    @Volatile
+    private var pauseListenHistoryEnabled = false
+    @Volatile
+    private var queueYouTubeHistoryWhenOffline = false
+    private val playbackInstanceCounter = AtomicLong(0L)
+    @Volatile
+    private var currentPlaybackInstanceId = 0L
+    private var youtubePlaybackReporter: YouTubePlaybackReporter? = null
+    private var playbackReportTickerJob: Job? = null
+
     // Tracks the original queue size to distinguish original items from auto-added ones
     private var originalQueueSize: Int = 0
 
@@ -726,6 +758,44 @@ class MusicService :
 
         connectivityManager = getSystemService()!!
         connectivityObserver = NetworkConnectivityObserver(this)
+        isNetworkConnected.value = connectivityObserver.isCurrentlyConnected()
+
+        ytmSyncEnabled = dataStore.get(YtmSyncKey, true)
+        pauseListenHistoryEnabled = dataStore.get(PauseListenHistoryKey, false)
+        queueYouTubeHistoryWhenOffline = dataStore.get(QueueYouTubeHistoryWhenOfflineKey, false)
+        youtubePlaybackReporter = YouTubePlaybackReporter(
+            parentScope = scope,
+            gateway = ViViXYouTubePlaybackTrackingGateway(
+                ytmSyncProvider = { ytmSyncEnabled },
+                pauseHistoryProvider = { pauseListenHistoryEnabled },
+                queueOfflineProvider = { queueYouTubeHistoryWhenOffline },
+                networkConnectedProvider = { isNetworkConnected.value },
+            ),
+            store = PendingYouTubePlaybackReportStore(DataStorePendingYouTubeHistoryBacking(dataStore)),
+            networkConnectedFlow = isNetworkConnected,
+            onPlaybackRegistered = { videoId -> playbackRegistered.tryEmit(videoId) },
+        )
+
+        scope.launch {
+            dataStore.data
+                .map { prefs ->
+                    listOf(
+                        prefs[YtmSyncKey] ?: true,
+                        prefs[PauseListenHistoryKey] ?: false,
+                        prefs[QueueYouTubeHistoryWhenOfflineKey] ?: false,
+                        prefs[InnerTubeCookieKey],
+                        prefs[DataSyncIdKey],
+                        prefs[VisitorDataKey],
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { values ->
+                    ytmSyncEnabled = values[0] as Boolean
+                    pauseListenHistoryEnabled = values[1] as Boolean
+                    queueYouTubeHistoryWhenOffline = values[2] as Boolean
+                    youtubePlaybackReporter?.notifyEnvironmentChanged()
+                }
+        }
 
         // Restore LastFM session key from DataStore so scrobbles work on cold start
         val savedLastFMSession = dataStore.get(LastFMSessionKey, "")
@@ -783,6 +853,9 @@ class MusicService :
         scope.launch {
             connectivityObserver.networkStatus.collect { isConnected ->
                 isNetworkConnected.value = isConnected
+                if (isConnected) {
+                    youtubePlaybackReporter?.notifyEnvironmentChanged()
+                }
                 if (isConnected && waitingForNetworkConnection.value) {
                     triggerRetry()
                 }
@@ -2703,6 +2776,12 @@ class MusicService :
         reason: Int,
     ) {
         val transitionMediaId = mediaItem?.mediaId
+        val departingInstanceId = currentPlaybackInstanceId
+        if (departingInstanceId > 0L) {
+            youtubePlaybackReporter?.onPlaybackEnded(departingInstanceId, -1L)
+        }
+        currentPlaybackInstanceId = if (mediaItem != null) playbackInstanceCounter.incrementAndGet() else 0L
+
         if (!transitionMediaId.isNullOrBlank() && transitionMediaId != lastAiTrackedMediaId) {
             lastAiTrackedMediaId = transitionMediaId
             scope.launch {
@@ -2743,6 +2822,12 @@ class MusicService :
         scrobbleManager?.onSongStop()
         if (player.playWhenReady && player.playbackState == Player.STATE_READY) {
             scrobbleManager?.onSongStart(player.currentMetadata, duration = player.duration)
+        }
+        if (player.isPlaying) {
+            sampleCurrentPlayback()
+            startPlaybackReportTicker()
+        } else {
+            stopPlaybackReportTicker()
         }
 
         // Sync Cast when media changes and Cast is connected
@@ -2851,6 +2936,7 @@ class MusicService :
             result.getOrNull()?.getOrNull()?.let { playbackData ->
                 // Only write to cache if the job wasn't cancelled while we were resolving
                 if (isActive) {
+                    cachePlaybackTrackingData(nextMediaId, playbackData)
                     songUrlCache[nextMediaId] =
                         CachedStream(
                             url = playbackData.streamUrl,
@@ -2926,10 +3012,23 @@ class MusicService :
                 resetRetryCount(mediaId)
                 Timber.tag(TAG).d("Playback successful for $mediaId, reset retry count")
             }
+            if (player.isPlaying) {
+                sampleCurrentPlayback()
+            }
             scheduleCrossfade()
         }
 
         if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
+            stopPlaybackReportTicker()
+            val instanceId = currentPlaybackInstanceId
+            if (instanceId > 0L) {
+                val positionMs = player.currentPosition.coerceAtLeast(0L)
+                if (playbackState == Player.STATE_ENDED) {
+                    youtubePlaybackReporter?.onPlaybackEnded(instanceId, positionMs)
+                } else {
+                    youtubePlaybackReporter?.onPlaybackStopped(instanceId, positionMs)
+                }
+            }
             scrobbleManager?.onSongStop()
         }
     }
@@ -3019,8 +3118,18 @@ class MusicService :
             }
         }
 
-        // Scrobbling
+        // Scrobbling & YouTube playback reporting
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
+            if (player.isPlaying) {
+                sampleCurrentPlayback()
+                startPlaybackReportTicker()
+            } else {
+                stopPlaybackReportTicker()
+                val instanceId = currentPlaybackInstanceId
+                if (instanceId > 0L) {
+                    youtubePlaybackReporter?.onPlaybackInterrupted(instanceId, player.currentPosition.coerceAtLeast(0L))
+                }
+            }
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
         }
 
@@ -3856,6 +3965,7 @@ class MusicService :
             val nonNullPlayback = requireNotNull(playbackData) {
                 getString(R.string.error_unknown)
             }
+            cachePlaybackTrackingData(mediaId, nonNullPlayback)
             run {
                 val format = nonNullPlayback.format
                 val loudnessDb = nonNullPlayback.audioConfig?.loudnessDb
@@ -4023,45 +4133,6 @@ class MusicService :
                 }
             }
         }
-
-        if (playbackStats.totalPlayTimeMs >= historyDurationMs) {
-            CoroutineScope(Dispatchers.IO).launch {
-                // Must fetch a FRESH playback tracking object. Cached `playbackUrl`s from the database
-                // have expired security nonces/signatures and will result in YouTube silently ignoring the
-                // history registration despite returning an HTTP 200/204 response.
-                val freshPlayerResponse = YTPlayerUtils.playerResponseForMetadata(mediaItem.mediaId, null).getOrNull()
-                
-                val playbackUrl = freshPlayerResponse?.playbackTracking?.videostatsPlaybackUrl?.baseUrl
-                val watchtimeUrl = freshPlayerResponse?.playbackTracking?.videostatsWatchtimeUrl?.baseUrl
-                
-                playbackUrl?.let { baseUrl ->
-                    val cpn = YouTube.generateCpn()
-                    val playTimeSeconds = playbackStats.totalPlayTimeMs / 1000f
-
-                    YouTube.registerPlayback(
-                        url = baseUrl,
-                        playlistId = null,
-                        cpn = cpn
-                    ).onSuccess {
-                        // Also ping watchtime with matching cpn and play time duration so YouTube's recommendation engine accurately registers user's hearing
-                        watchtimeUrl?.let { wtUrl -> 
-                            YouTube.registerPlayback(
-                                url = wtUrl,
-                                playlistId = null,
-                                cpn = cpn,
-                                cmt = playTimeSeconds,
-                                st = 0f,
-                                et = playTimeSeconds,
-                                state = "playing"
-                            )
-                        }
-                        playbackRegistered.tryEmit(mediaItem.mediaId)
-                    }.onFailure {
-                        reportException(it)
-                    }
-                }
-            }
-        }
     }
 
     private fun saveQueueToDisk() {
@@ -4143,6 +4214,20 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        stopPlaybackReportTicker()
+        val finalInstanceId = currentPlaybackInstanceId
+        val finalPositionMs = runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+        if (finalInstanceId > 0L) {
+            youtubePlaybackReporter?.onPlaybackStopped(finalInstanceId, finalPositionMs)
+        }
+        val activeReporter = youtubePlaybackReporter
+        youtubePlaybackReporter = null
+        if (activeReporter != null) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { withTimeoutOrNull(2_000L) { activeReporter.awaitPendingPings() } }
+                activeReporter.close()
+            }
+        }
 
         try {
             unregisterReceiver(screenStateReceiver)
@@ -4386,7 +4471,27 @@ class MusicService :
         reason: Int
     ) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            val instanceId = currentPlaybackInstanceId
+            if (instanceId > 0L) {
+                youtubePlaybackReporter?.onSeek(
+                    playbackInstanceId = instanceId,
+                    fromPositionMs = oldPosition.positionMs.coerceAtLeast(0L),
+                    toPositionMs = newPosition.positionMs.coerceAtLeast(0L),
+                    continuePlaying = player.playWhenReady && player.isPlaying,
+                )
+            }
             scheduleCrossfade()
+        } else if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+            oldPosition.mediaItemIndex == newPosition.mediaItemIndex
+        ) {
+            val completedInstanceId = currentPlaybackInstanceId
+            if (completedInstanceId > 0L) {
+                youtubePlaybackReporter?.onPlaybackEnded(completedInstanceId, oldPosition.positionMs.coerceAtLeast(0L))
+            }
+            currentPlaybackInstanceId = playbackInstanceCounter.incrementAndGet()
+            if (player.isPlaying) {
+                sampleCurrentPlayback()
+            }
         }
     }
 
@@ -4887,6 +4992,12 @@ class MusicService :
         val incomingMeta = newPlayer.currentMetadata
         Timber.tag(TAG).d("finalizeCrossfadeSwap: swapping to ${incomingMeta?.title} (id=${incomingMeta?.id})")
 
+        val outgoingInstanceId = currentPlaybackInstanceId
+        if (outgoingInstanceId > 0L) {
+            youtubePlaybackReporter?.onPlaybackEnded(outgoingInstanceId, oldPlayer.currentPosition.coerceAtLeast(0L))
+        }
+        currentPlaybackInstanceId = playbackInstanceCounter.incrementAndGet()
+
         fadingPlayer = oldPlayer
         player = newPlayer
         secondaryPlayer = null
@@ -4957,6 +5068,73 @@ class MusicService :
         if (player.playWhenReady && player.playbackState == Player.STATE_READY) {
             scrobbleManager?.onSongStart(player.currentMetadata, duration = player.duration)
         }
+        if (player.isPlaying) {
+            sampleCurrentPlayback()
+            startPlaybackReportTicker()
+        }
+    }
+
+    private fun cachePlaybackTrackingData(
+        videoId: String,
+        playbackData: InnerTubeXPlayer.PlaybackData,
+    ) {
+        val tracking = playbackData.playbackTracking
+        val info = tracking?.let {
+            PlaybackTrackingInfo(
+                clientPlaybackNonce = playbackData.clientPlaybackNonce ?: YouTube.generateCpn(),
+                playbackUrl = it.videostatsPlaybackUrl?.baseUrl,
+                watchtimeUrl = it.videostatsWatchtimeUrl?.baseUrl,
+                scheduledFlushWalltimeSeconds = it.videostatsScheduledFlushWalltimeSeconds,
+                defaultFlushIntervalSeconds = it.videostatsDefaultFlushIntervalSeconds,
+                resolvedAtEpochMs = System.currentTimeMillis(),
+            )
+        }
+        trackPlaybackTrackingCache[videoId] = PlaybackTrackingSnapshot(
+            clientName = playbackData.streamClient,
+            formatItag = playbackData.format.itag,
+            tracking = info,
+        )
+    }
+
+    private fun sampleCurrentPlayback() {
+        val mediaItem = player.currentMediaItem ?: return
+        val mediaId = mediaItem.mediaId
+        if (currentSong.value?.let { it.id == mediaId && it.song.isLocal } == true) return
+        if (currentPlaybackInstanceId <= 0L) {
+            currentPlaybackInstanceId = playbackInstanceCounter.incrementAndGet()
+        }
+        val cached = trackPlaybackTrackingCache[mediaId]
+        val resource = PlaybackReportingResource(
+            videoId = mediaId,
+            clientName = cached?.clientName ?: "WEB_REMIX",
+            formatItag = cached?.formatItag,
+            playbackTracking = cached?.tracking,
+        )
+        youtubePlaybackReporter?.onPlaybackSample(
+            playbackInstanceId = currentPlaybackInstanceId,
+            resource = resource,
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            isRendering = player.isPlaying,
+            wantsPlayback = player.playWhenReady,
+            playbackSpeed = player.playbackParameters.speed,
+        )
+    }
+
+    private fun startPlaybackReportTicker() {
+        if (playbackReportTickerJob?.isActive == true) return
+        playbackReportTickerJob = scope.launch {
+            while (isActive && player.isPlaying) {
+                delay(1_000L)
+                if (player.isPlaying) {
+                    sampleCurrentPlayback()
+                }
+            }
+        }
+    }
+
+    private fun stopPlaybackReportTicker() {
+        playbackReportTickerJob?.cancel()
+        playbackReportTickerJob = null
     }
 
     private fun cleanupCrossfade() {

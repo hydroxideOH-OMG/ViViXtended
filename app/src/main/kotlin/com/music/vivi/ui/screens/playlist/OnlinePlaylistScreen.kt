@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.playlist
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -62,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -93,6 +95,7 @@ import com.music.vivi.db.entities.PlaylistSongMap
 import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.queues.YouTubePlaylistQueue
 import com.music.vivi.playback.queues.YouTubeQueue
+import com.music.vivi.ui.component.EditPlaylistDialog
 import com.music.vivi.ui.component.ExpressiveAboutCard
 import com.music.vivi.ui.component.ExpressiveAuthorChip
 import com.music.vivi.ui.component.ExpressiveBleedHero
@@ -124,6 +127,7 @@ fun OnlinePlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: OnlinePlaylistViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val menuState = LocalMenuState.current
     val database = LocalDatabase.current
     val haptic = LocalHapticFeedback.current
@@ -148,7 +152,29 @@ fun OnlinePlaylistScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var isSearching by rememberSaveable { mutableStateOf(false) }
+    var showEditDialog by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+
+    if (showEditDialog) {
+        playlist?.let { currentPlaylist ->
+            EditPlaylistDialog(
+                initialName = currentPlaylist.title,
+                initialDescription = currentPlaylist.description,
+                onConfirm = { name, description ->
+                    viewModel.updatePlaylistMetadata(name, description) { result ->
+                        if (result.isFailure) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.playlist_update_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+                onDismiss = { showEditDialog = false },
+            )
+        }
+    }
 
     val filteredSongs = remember(songs, query) {
         if (query.text.isEmpty()) songs.mapIndexed { i, s -> i to s }
@@ -235,6 +261,9 @@ fun OnlinePlaylistScreen(
                                 navController = navController,
                                 coroutineScope = coroutineScope,
                                 continuation = viewModel.continuation,
+                                onEdit = if (playlist.isEditable && playlist.id != "LM") {
+                                    { showEditDialog = true }
+                                } else null,
                             )
                         }
                     }
@@ -473,6 +502,9 @@ fun OnlinePlaylistScreen(
                                     songs = songs,
                                     coroutineScope = coroutineScope,
                                     onDismiss = menuState::dismiss,
+                                    onEdit = if (currentPlaylist.isEditable && currentPlaylist.id != "LM") {
+                                        { showEditDialog = true }
+                                    } else null,
                                 )
                             }
                         },
@@ -499,6 +531,7 @@ private fun OnlinePlaylistHeader(
     navController: NavController,
     coroutineScope: CoroutineScope,
     continuation: String?,
+    onEdit: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -658,6 +691,7 @@ private fun OnlinePlaylistHeader(
                                     playEndpointParams = playlist.playEndpoint?.params,
                                     shuffleEndpointParams = playlist.shuffleEndpoint?.params,
                                     radioEndpointParams = playlist.radioEndpoint?.params,
+                                    description = playlist.description,
                                 ).toggleLike()
                                 insert(playlistEntity)
                                 songs.map { it.toMediaMetadata() }
@@ -683,6 +717,7 @@ private fun OnlinePlaylistHeader(
             ExpressiveAboutCard(
                 heading = stringResource(R.string.about_playlist),
                 text = description,
+                onEditClick = onEdit,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
