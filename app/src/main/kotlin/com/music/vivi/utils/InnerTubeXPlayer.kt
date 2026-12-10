@@ -387,6 +387,7 @@ object InnerTubeXPlayer {
         val rangeChunkSizeBytes: Long,
         val useRangeChunks: Boolean,
         val isSaavnStream: Boolean = false,
+        val clientPlaybackNonce: String? = null,
     )
 
     private data class ExtractionBundle(
@@ -454,8 +455,11 @@ object InnerTubeXPlayer {
                         videostatsWatchtimeUrl =
                             it.watchtimeUrl?.let(PlayerResponse.PlaybackTracking::VideostatsWatchtimeUrl),
                         atrUrl = null,
+                        videostatsScheduledFlushWalltimeSeconds = it.scheduledFlushWalltimeSeconds,
+                        videostatsDefaultFlushIntervalSeconds = it.defaultFlushIntervalSeconds,
                     )
                 },
+            clientPlaybackNonce = tracking?.clientPlaybackNonce,
             format =
                 PlayerResponse.StreamingData.Format(
                     itag = itag,

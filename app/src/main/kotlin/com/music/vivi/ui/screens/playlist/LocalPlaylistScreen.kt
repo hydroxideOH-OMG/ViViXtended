@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -131,6 +132,7 @@ import com.music.vivi.playback.queues.ListQueue
 import com.music.vivi.ui.component.ActionPromptDialog
 import com.music.vivi.ui.component.DefaultDialog
 import com.music.vivi.ui.component.DraggableScrollbar
+import com.music.vivi.ui.component.EditPlaylistDialog
 import com.music.vivi.ui.component.EmptyPlaceholder
 import com.music.vivi.ui.component.ExpressiveAboutCard
 import com.music.vivi.ui.component.ExpressiveBleedHero
@@ -153,6 +155,7 @@ import com.music.vivi.utils.listItemShape
 import com.music.vivi.utils.makeTimeString
 import com.music.vivi.utils.rememberEnumPreference
 import com.music.vivi.utils.rememberPreference
+import com.music.vivi.utils.updatePlaylistMetadata
 import timber.log.Timber
 import com.music.vivi.utils.reportException
 import com.music.vivi.viewmodels.LocalPlaylistViewModel
@@ -294,32 +297,29 @@ fun LocalPlaylistScreen(
 
     if (showEditDialog) {
         playlist?.playlist?.let { playlistEntity ->
-            TextFieldDialog(
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.edit),
-                        contentDescription = null
-                    )
-                },
-                title = { Text(text = stringResource(R.string.edit_playlist)) },
-                onDismiss = { showEditDialog = false },
-                initialTextFieldValue = TextFieldValue(
-                    playlistEntity.name,
-                    TextRange(playlistEntity.name.length)
-                ),
-                onDone = { name ->
-                    database.query {
-                        update(
-                            playlistEntity.copy(
-                                name = name,
-                                lastUpdateTime = LocalDateTime.now()
-                            )
-                        )
-                    }
+            EditPlaylistDialog(
+                initialName = playlistEntity.name,
+                initialDescription = playlistEntity.description,
+                onConfirm = { name, description ->
                     viewModel.viewModelScope.launch(Dispatchers.IO) {
-                        playlistEntity.browseId?.let { YouTube.renamePlaylist(it, name) }
+                        val result = updatePlaylistMetadata(
+                            database = database,
+                            playlistEntity = playlistEntity,
+                            newName = name,
+                            newDescription = description,
+                        )
+                        if (result.isFailure) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.playlist_update_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
                     }
                 },
+                onDismiss = { showEditDialog = false },
             )
         }
     }
@@ -1171,6 +1171,15 @@ fun LocalPlaylistHeader(
                                         .completed()
                                         .getOrNull() ?: return@launch
                                     database.transaction {
+                                        update(
+                                            playlist.playlist.copy(
+                                                name = playlistPage.playlist.title,
+                                                description = playlistPage.playlist.description,
+                                                thumbnailUrl = playlistPage.playlist.thumbnail ?: playlist.playlist.thumbnailUrl,
+                                                isEditable = playlistPage.playlist.isEditable,
+                                                lastUpdateTime = LocalDateTime.now(),
+                                            )
+                                        )
                                         clearPlaylist(playlist.id)
                                         playlistPage.songs
                                             .map(SongItem::toMediaMetadata)
@@ -1204,19 +1213,15 @@ fun LocalPlaylistHeader(
             )
         }
 
-        val staticDescription = remember(playlist.playlist.name, songCount, playlistLength) {
-            val name = playlist.playlist.name
-            val trackCountText = context.resources.getQuantityString(R.plurals.n_song, songCount, songCount)
-            "$name is a custom playlist featuring $trackCountText.${
-                if (playlistLength > 0) " Combined duration is ${makeTimeString(playlistLength * 1000L)}." else ""
-            }"
+        val realDescription = playlist.playlist.description
+        if (!realDescription.isNullOrBlank()) {
+            ExpressiveAboutCard(
+                heading = stringResource(R.string.about_playlist),
+                text = realDescription,
+                onEditClick = if (editable) onShowEditDialog else null,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
         }
-
-        ExpressiveAboutCard(
-            heading = stringResource(R.string.about_playlist),
-            text = staticDescription,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
     }
 }
 

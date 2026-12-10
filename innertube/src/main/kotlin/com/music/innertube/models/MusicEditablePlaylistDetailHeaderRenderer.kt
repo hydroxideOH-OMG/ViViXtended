@@ -35,5 +35,6 @@ data class MusicDetailHeaderRenderer(
 
 @Serializable
 data class MusicPlaylistEditHeaderRenderer(
-    val editTitle: Runs?
+    val editTitle: Runs? = null,
+    val editDescription: Runs? = null,
 )

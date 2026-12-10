@@ -72,11 +72,13 @@ import com.music.vivi.constants.HideVideoSongsKey
 import com.music.vivi.constants.HideYoutubeShortsKey
 import com.music.vivi.constants.AlbumCanvasEnabledKey
 import com.music.vivi.constants.LanguageCodeToName
+import com.music.vivi.constants.PauseListenHistoryKey
 import com.music.vivi.constants.ProxyEnabledKey
 import com.music.vivi.constants.ProxyPasswordKey
 import com.music.vivi.constants.ProxyTypeKey
 import com.music.vivi.constants.ProxyUrlKey
 import com.music.vivi.constants.ProxyUsernameKey
+import com.music.vivi.constants.QueueYouTubeHistoryWhenOfflineKey
 import com.music.vivi.constants.QuickPicks
 import com.music.vivi.constants.QuickPicksKey
 import com.music.vivi.constants.RandomizeHomeOrderKey
@@ -175,6 +177,11 @@ fun ContentSettings(
         defaultValue = IpVersion.AUTO
     )
     val (albumCanvasEnabled, onAlbumCanvasEnabledChange) = rememberPreference(key = AlbumCanvasEnabledKey, defaultValue = false)
+    val (pauseListenHistory, _) = rememberPreference(key = PauseListenHistoryKey, defaultValue = false)
+    val (queueYouTubeHistoryWhenOffline, onQueueYouTubeHistoryWhenOfflineChange) = rememberPreference(
+        key = QueueYouTubeHistoryWhenOfflineKey,
+        defaultValue = false,
+    )
 
     var showProxyConfigurationDialog by rememberSaveable {
         mutableStateOf(false)
@@ -565,6 +572,40 @@ fun ContentSettings(
                         )
                     },
                     onClick = { toggleDataSaver(!dataSaver) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.history),
+                    title = { Text(stringResource(R.string.queue_youtube_history_when_offline)) },
+                    searchKey = R.string.queue_youtube_history_when_offline,
+                    description = {
+                        Text(
+                            stringResource(
+                                if (pauseListenHistory) {
+                                    R.string.queue_youtube_history_paused_desc
+                                } else {
+                                    R.string.queue_youtube_history_when_offline_desc
+                                }
+                            )
+                        )
+                    },
+                    enabled = !pauseListenHistory,
+                    trailingContent = {
+                        Switch(
+                            checked = queueYouTubeHistoryWhenOffline,
+                            onCheckedChange = onQueueYouTubeHistoryWhenOfflineChange,
+                            enabled = !pauseListenHistory,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (queueYouTubeHistoryWhenOffline) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onQueueYouTubeHistoryWhenOfflineChange(!queueYouTubeHistoryWhenOffline) }
                 )
             )
         )

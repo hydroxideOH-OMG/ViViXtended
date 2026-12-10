@@ -97,6 +97,7 @@ fun YouTubePlaylistMenu(
     onDismiss: () -> Unit,
     selectAction: () -> Unit = {},
     canSelect: Boolean = false,
+    onEdit: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -155,7 +156,8 @@ fun YouTubePlaylistMenu(
                     },
                     playEndpointParams = playlist.playEndpoint?.params,
                     shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                    radioEndpointParams = playlist.radioEndpoint?.params
+                    radioEndpointParams = playlist.radioEndpoint?.params,
+                    description = playlist.description,
                 ).toggleLike()
                 insert(playlistEntity)
                 coroutineScope.launch(Dispatchers.IO) {
@@ -591,6 +593,24 @@ fun YouTubePlaylistMenu(
                             }
                         )
                     )
+                    if (onEdit != null) {
+                        add(
+                            Material3MenuItemData(
+                                title = { Text(text = stringResource(R.string.edit)) },
+                                description = { Text(text = stringResource(R.string.edit_playlist)) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.edit),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    onDismiss()
+                                    onEdit()
+                                }
+                            )
+                        )
+                    }
                     if (canSelect) {
                         add(
                             Material3MenuItemData(

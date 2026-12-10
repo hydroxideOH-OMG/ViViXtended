@@ -75,8 +75,31 @@ class InnerTube {
         }
     private val cookieMap = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    data class AuthSnapshot(
+        val cookie: String?,
+        val dataSyncId: String?,
+        val visitorData: String?,
+        val visitorCookie: String?,
+    )
+
     val isLoggedIn: Boolean
-        get() = cookie != null && (cookieMap.containsKey("SAPISID") || cookieMap.containsKey("__Secure-3PAPISID") || cookieMap.containsKey("__Secure-1PAPISID"))
+        get() = hasSapCookieAuth(cookie)
+
+    fun captureAuthSnapshot(): AuthSnapshot =
+        AuthSnapshot(
+            cookie = cookie,
+            dataSyncId = dataSyncId,
+            visitorData = visitorData,
+            visitorCookie = visitorCookie,
+        )
+
+    fun hasSapCookieAuth(cookieString: String?): Boolean {
+        val raw = cookieString?.takeIf { it.isNotBlank() } ?: return false
+        val parsed = if (raw === cookie) cookieMap else parseCookieString(raw)
+        return parsed.containsKey("SAPISID") ||
+            parsed.containsKey("__Secure-3PAPISID") ||
+            parsed.containsKey("__Secure-1PAPISID")
+    }
 
     @Synchronized
     fun updateCookiesFromHeaders(headers: List<String>) {
@@ -240,7 +263,16 @@ class InnerTube {
         }
     }
 
-    private fun HttpRequestBuilder.ytClient(client: YouTubeClient, setLogin: Boolean = false) {
+    private fun HttpRequestBuilder.ytClient(
+        client: YouTubeClient,
+        setLogin: Boolean = false,
+        authOverride: AuthSnapshot? = null,
+    ) {
+        val resolvedCookie = if (authOverride != null) authOverride.cookie else cookie
+        val resolvedVisitorCookie = if (authOverride != null) authOverride.visitorCookie else visitorCookie
+        val resolvedVisitorData = if (authOverride != null) authOverride.visitorData else visitorData
+        val resolvedCookieMap = resolvedCookie?.let(::parseCookieString) ?: emptyMap()
+
         contentType(ContentType.Application.Json)
         headers {
             append("X-Goog-Api-Format-Version", "1")
@@ -248,14 +280,16 @@ class InnerTube {
             append("X-YouTube-Client-Version", client.clientVersion)
             append("X-Origin", YouTubeClient.ORIGIN_YOUTUBE_MUSIC)
             append("Referer", YouTubeClient.REFERER_YOUTUBE_MUSIC)
-            visitorData?.let { append("X-Goog-Visitor-Id", it) }
+            resolvedVisitorData?.let { append("X-Goog-Visitor-Id", it) }
             val useLoggedInCookie = setLogin && client.loginSupported
-            val activeCookie = if (useLoggedInCookie) (cookie ?: visitorCookie) else visitorCookie
+            val activeCookie = if (useLoggedInCookie) (resolvedCookie ?: resolvedVisitorCookie) else resolvedVisitorCookie
             if (activeCookie != null) {
                 append("cookie", activeCookie)
             }
             if (useLoggedInCookie) {
-                val sapisid = cookieMap["SAPISID"] ?: cookieMap["__Secure-3PAPISID"] ?: cookieMap["__Secure-1PAPISID"]
+                val sapisid = resolvedCookieMap["SAPISID"]
+                    ?: resolvedCookieMap["__Secure-3PAPISID"]
+                    ?: resolvedCookieMap["__Secure-1PAPISID"]
                 if (sapisid != null) {
                     val currentTime = System.currentTimeMillis() / 1000
                     val sapisidHash = sha1("$currentTime $sapisid ${YouTubeClient.ORIGIN_YOUTUBE_MUSIC}")
@@ -332,12 +366,15 @@ class InnerTube {
         playlistId: String?,
         signatureTimestamp: Int?,
         poToken: String? = null,
+        authOverride: AuthSnapshot? = null,
     ) = withRetry {
+        val activeVisitorData = authOverride?.visitorData ?: visitorData
+        val activeDataSyncId = authOverride?.dataSyncId ?: dataSyncId
         httpClient.post("player") {
-            ytClient(client, setLogin = true)
+            ytClient(client, setLogin = true, authOverride = authOverride)
             setBody(
                 PlayerBody(
-                    context = client.toContext(locale, visitorData, dataSyncId).let {
+                    context = client.toContext(locale, activeVisitorData, activeDataSyncId).let {
                         if (client.isEmbedded) {
                             it.copy(
                                 thirdParty = Context.ThirdParty(
@@ -363,6 +400,18 @@ class InnerTube {
         }
     }
 
+    private fun normalizePlaybackStatsUrl(value: String): String? {
+        val parsed = runCatching { Url(value) }.getOrNull() ?: return null
+        if (parsed.protocol != URLProtocol.HTTPS || parsed.port != 443 || parsed.user != null || parsed.password != null) {
+            return null
+        }
+        if (parsed.encodedPath !in setOf("/api/stats/playback", "/api/stats/watchtime")) return null
+        return when (parsed.host) {
+            "music.youtube.com", "s.youtube.com", "www.youtube.com" -> value
+            else -> null
+        }
+    }
+
     suspend fun registerPlayback(
         url: String,
         cpn: String,
@@ -373,7 +422,8 @@ class InnerTube {
         state: String? = null,
         client: YouTubeClient = YouTubeClient.WEB_REMIX,
     ) = withRetry {
-        httpClient.get(url) {
+        val normalizedUrl = normalizePlaybackStatsUrl(url) ?: url
+        httpClient.get(normalizedUrl) {
             ytClient(client, true)
             parameter("ver", "2")
             parameter("c", client.clientName)
@@ -387,6 +437,64 @@ class InnerTube {
                 parameter("list", playlistId)
                 parameter("referrer", "https://music.youtube.com/playlist?list=$playlistId")
             }
+        }
+    }
+
+    suspend fun registerPlaybackWithSession(
+        client: YouTubeClient = YouTubeClient.WEB_REMIX,
+        url: String,
+        cpn: String,
+        playlistId: String? = null,
+        authOverride: AuthSnapshot? = null,
+        currentMediaTime: String,
+        final: Boolean = false,
+        format: Int? = null,
+    ) = withRetry {
+        val normalizedUrl = requireNotNull(normalizePlaybackStatsUrl(url)) {
+            "Invalid playback stats URL"
+        }
+        httpClient.get(normalizedUrl) {
+            ytClient(client, setLogin = true, authOverride = authOverride)
+            parameter("ver", "2")
+            parameter("c", client.clientName)
+            parameter("cpn", cpn)
+            parameter("cmt", currentMediaTime)
+            parameter("final", if (final) "1" else "0")
+            if (format != null) parameter("fmt", format.toString())
+            if (playlistId != null) {
+                parameter("list", playlistId)
+                parameter("referrer", "https://music.youtube.com/playlist?list=$playlistId")
+            }
+        }
+    }
+
+    suspend fun registerWatchtimeWithSession(
+        client: YouTubeClient = YouTubeClient.WEB_REMIX,
+        url: String,
+        cpn: String,
+        startTimes: String,
+        endTimes: String,
+        currentMediaTime: String,
+        realTime: String,
+        final: Boolean,
+        format: Int? = null,
+        authOverride: AuthSnapshot? = null,
+    ) = withRetry {
+        val normalizedUrl = requireNotNull(normalizePlaybackStatsUrl(url)) {
+            "Invalid watchtime stats URL"
+        }
+        httpClient.get(normalizedUrl) {
+            ytClient(client, setLogin = true, authOverride = authOverride)
+            parameter("ver", "2")
+            parameter("c", client.clientName)
+            parameter("cpn", cpn)
+            parameter("st", startTimes)
+            parameter("et", endTimes)
+            parameter("cmt", currentMediaTime)
+            parameter("rt", realTime)
+            parameter("final", if (final) "1" else "0")
+            parameter("state", if (final) "paused" else "playing")
+            if (format != null) parameter("fmt", format.toString())
         }
     }
 
@@ -724,10 +832,31 @@ class InnerTube {
             setBody(
                 EditPlaylistBody(
                     context = client.toContext(locale, visitorData, dataSyncId),
-                    playlistId = playlistId,
+                    playlistId = playlistId.removePrefix("VL"),
                     actions = listOf(
                         Action.RenamePlaylistAction(
                             playlistName = name
+                        )
+                    )
+                )
+            )
+        }
+    }
+
+    suspend fun setPlaylistDescription(
+        client: YouTubeClient,
+        playlistId: String,
+        description: String,
+    ) = withRetry {
+        httpClient.post("browse/edit_playlist") {
+            ytClient(client, setLogin = true)
+            setBody(
+                EditPlaylistBody(
+                    context = client.toContext(locale, visitorData, dataSyncId),
+                    playlistId = playlistId.removePrefix("VL"),
+                    actions = listOf(
+                        Action.SetPlaylistDescriptionAction(
+                            playlistDescription = description
                         )
                     )
                 )

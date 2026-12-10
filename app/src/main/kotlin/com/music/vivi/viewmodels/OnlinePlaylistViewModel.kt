@@ -21,6 +21,7 @@ import com.music.vivi.utils.get
 import com.music.vivi.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,13 +30,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 @HiltViewModel
 class OnlinePlaylistViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle,
-    database: MusicDatabase
+    private val database: MusicDatabase,
 ) : ViewModel() {
     private val playlistId = savedStateHandle.get<String>("playlistId")!!
 
@@ -157,6 +160,59 @@ class OnlinePlaylistViewModel @Inject constructor(
         return songs
             .distinctBy { it.id }
             .filterVideoSongs(hideVideoSongs)
+    }
+
+    fun updatePlaylistMetadata(
+        name: String,
+        description: String,
+        onResult: (Result<Unit>) -> Unit,
+    ) {
+        val current = playlist.value ?: return
+        val normalizedName = name.trim()
+        if (normalizedName.isEmpty()) return
+        val normalizedDescription = description.trim().takeIf { it.isNotEmpty() }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = try {
+                if (normalizedName != current.title.trim()) {
+                    YouTube.renamePlaylist(current.id, normalizedName).getOrThrow()
+                    val renamed = current.copy(title = normalizedName)
+                    playlist.value = renamed
+                    dbPlaylist.value?.playlist?.let { entity ->
+                        database.update(
+                            entity.copy(
+                                name = normalizedName,
+                                lastUpdateTime = LocalDateTime.now(),
+                            )
+                        )
+                    }
+                }
+                if ((normalizedDescription ?: "") != current.description.orEmpty().trim()) {
+                    YouTube.setPlaylistDescription(current.id, normalizedDescription.orEmpty()).getOrThrow()
+                }
+                val updated = playlist.value?.copy(title = normalizedName, description = normalizedDescription)
+                if (updated != null) {
+                    playlist.value = updated
+                }
+                dbPlaylist.value?.playlist?.let { entity ->
+                    database.update(
+                        entity.copy(
+                            name = normalizedName,
+                            description = normalizedDescription,
+                            lastUpdateTime = LocalDateTime.now(),
+                        )
+                    )
+                }
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            withContext(Dispatchers.Main) {
+                onResult(result)
+            }
+        }
     }
 
     override fun onCleared() {

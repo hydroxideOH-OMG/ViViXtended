@@ -819,7 +819,8 @@ class SyncUtils @Inject constructor(
                                     },
                                     playEndpointParams = playlist.playEndpoint?.params,
                                     shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                    radioEndpointParams = playlist.radioEndpoint?.params
+                                    radioEndpointParams = playlist.radioEndpoint?.params,
+                                    description = playlist.description,
                                 )
                                 database.insert(playlistEntity)
                                 Timber.d("syncSavedPlaylists: Created new playlist ${playlist.title} (${playlist.id})")
@@ -888,6 +889,20 @@ class SyncUtils @Inject constructor(
         }.onSuccess { result ->
             result.onSuccess { page ->
                 try {
+                    database.playlist(playlistId).firstOrNull()?.playlist?.let { existing ->
+                        database.update(
+                            existing.copy(
+                                name = page.playlist.title,
+                                thumbnailUrl = page.playlist.thumbnail ?: existing.thumbnailUrl,
+                                isEditable = page.playlist.isEditable,
+                                remoteSongCount = page.playlist.songCountText?.let {
+                                    Regex("""\d+""").find(it)?.value?.toIntOrNull()
+                                } ?: page.songs.size,
+                                description = page.playlist.description,
+                            )
+                        )
+                    }
+
                     val songs = page.songs.map(SongItem::toMediaMetadata)
                     Timber.d("syncPlaylist: Fetched ${songs.size} songs from remote")
 
