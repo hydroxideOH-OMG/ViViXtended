@@ -99,6 +99,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -330,6 +331,7 @@ fun HistoryScreen(
 
         TopAppBar(
             title = {
+                val topBarFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 AnimatedContent(
                     targetState = when {
                         inSelectMode -> HistoryBarMode.SELECTION
@@ -337,8 +339,8 @@ fun HistoryScreen(
                         else -> HistoryBarMode.TITLE
                     },
                     transitionSpec = {
-                        fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) togetherWith
-                            fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec())
+                        fadeIn(animationSpec = topBarFadeSpec) togetherWith
+                            fadeOut(animationSpec = topBarFadeSpec)
                     },
                     label = "history_topbar_mode",
                 ) { mode ->
