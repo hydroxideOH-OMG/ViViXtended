@@ -1542,4 +1542,27 @@
     <string name="queue_youtube_history_paused_desc">Resume listen history in Privacy settings to queue plays while offline</string>
     <string name="playlist_description_hint">About (optional)</string>
     <string name="playlist_update_failed">Failed to update playlist</string>
+
+    <!-- History Expressive Redesign & Force Sync -->
+    <string name="history_youtube_music">YouTube Music</string>
+    <string name="history_force_sync">Force sync</string>
+    <string name="history_sync_card_title">YouTube Music sync</string>
+    <string name="history_sync_card_ready">Upload local plays missing from YouTube Music history</string>
+    <string name="history_sync_card_signed_out">Sign in to sync and view your YouTube Music history</string>
+    <string name="history_sync_card_paused">Listen history is paused in Privacy settings</string>
+    <string name="history_sync_queued_offline">%1$d queued offline</string>
+    <string name="history_sync_draining_offline">Sending queued offline history…</string>
+    <string name="history_sync_progress">Syncing %1$d of %2$d</string>
+    <string name="history_sync_completed_counts">Synced %1$d missing, %2$d offline</string>
+    <string name="history_sync_completed_missing">Synced %1$d missing to YouTube Music</string>
+    <string name="history_sync_completed_offline">Sent %1$d queued offline plays</string>
+    <string name="history_sync_completed_partial_failed">%1$d synced · %2$d failed</string>
+    <string name="history_sync_already_up_to_date">All recent local plays are already on YouTube Music</string>
+    <string name="history_sync_failed">Sync failed</string>
+    <string name="history_search_hint">Search songs or artists…</string>
+    <string name="history_empty_local_title">No local history yet</string>
+    <string name="history_empty_local_desc">Songs you listen to on this device will appear here</string>
+    <string name="history_empty_remote_title">No YouTube Music history</string>
+    <string name="history_empty_remote_desc">Pull down to refresh or tap Force sync to upload missing local plays</string>
+    <string name="history_signed_out_desc">Sign in to your YouTube Music account to browse and sync cloud listen history</string>
 </resources>

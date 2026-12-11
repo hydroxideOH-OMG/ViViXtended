@@ -24,13 +24,21 @@ class NetworkConnectivityObserver(context: Context) {
     private val _networkStatus = Channel<Boolean>(Channel.CONFLATED)
     val networkStatus = _networkStatus.receiveAsFlow()
 
+    private fun publishCurrentState() {
+        _networkStatus.trySend(isCurrentlyConnected())
+    }
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            _networkStatus.trySend(true)
+            publishCurrentState()
         }
 
         override fun onLost(network: Network) {
-            _networkStatus.trySend(false)
+            publishCurrentState()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            publishCurrentState()
         }
     }
 

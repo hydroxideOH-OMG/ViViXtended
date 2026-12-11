@@ -5,15 +5,19 @@
 package com.music.vivi.playback.reporting
 
 import com.music.innertube.InnerTube
+import com.music.innertube.NewPipeExtractor
 import com.music.innertube.YouTube
+import com.music.innertube.models.YouTubeClient
 import com.music.innertube.utils.parseCookieString
 import com.music.innertube.utils.sha1
-import com.music.vivi.utils.YTPlayerUtils
+import com.music.vivi.utils.cipher.CipherDeobfuscator
+import com.music.vivi.utils.cipher.PlayerJsFetcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +30,9 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.abs
@@ -49,6 +56,13 @@ internal data class PlaybackReportingResource(
 internal data class PlaybackSessionIdentity(
     val authSnapshot: InnerTube.AuthSnapshot,
     val accountKey: String?,
+    val fallbackAccountKey: String? = null,
+)
+
+internal data class ForceDrainResult(
+    val syncedCount: Int = 0,
+    val failedCount: Int = 0,
+    val syncedVideoIds: List<String> = emptyList(),
 )
 
 internal interface YouTubePlaybackTrackingGateway {
@@ -96,12 +110,20 @@ internal class ViViXYouTubePlaybackTrackingGateway(
     override fun currentIdentity(): PlaybackSessionIdentity {
         val snapshot = YouTube.captureAuthSnapshot()
         val key = computeAccountKey(snapshot)
-        return PlaybackSessionIdentity(authSnapshot = snapshot, accountKey = key)
+        val fallbackKey = computeFallbackSapisidKey(snapshot)
+        return PlaybackSessionIdentity(
+            authSnapshot = snapshot,
+            accountKey = key,
+            fallbackAccountKey = fallbackKey,
+        )
     }
 
     override fun isIdentityCurrent(identity: PlaybackSessionIdentity): Boolean {
         val current = currentIdentity()
-        return current.accountKey != null && current.accountKey == identity.accountKey
+        if (current.accountKey == null) return false
+        if (current.accountKey == identity.accountKey) return true
+        // Treat async DataSyncIdKey arrival/refresh on the same SAPISID login as the same session.
+        return current.fallbackAccountKey != null && current.fallbackAccountKey == identity.fallbackAccountKey
     }
 
     override fun isPlaybackReportingEnabled(): Boolean =
@@ -119,20 +141,10 @@ internal class ViViXYouTubePlaybackTrackingGateway(
         identity: PlaybackSessionIdentity,
     ): PlaybackTrackingInfo? {
         if (!isNetworkConnected()) return null
-        val playerResponse = YouTube.player(
+        return fetchWebRemixPlaybackTracking(
             videoId = videoId,
-            playlistId = null,
-            client = com.music.innertube.models.YouTubeClient.WEB_REMIX,
-            authOverride = identity.authSnapshot,
-        ).getOrNull() ?: return null
-        val tracking = playerResponse.playbackTracking ?: return null
-        return PlaybackTrackingInfo(
             clientPlaybackNonce = clientPlaybackNonce,
-            playbackUrl = tracking.videostatsPlaybackUrl?.baseUrl,
-            watchtimeUrl = tracking.videostatsWatchtimeUrl?.baseUrl,
-            scheduledFlushWalltimeSeconds = tracking.videostatsScheduledFlushWalltimeSeconds,
-            defaultFlushIntervalSeconds = tracking.videostatsDefaultFlushIntervalSeconds,
-            resolvedAtEpochMs = System.currentTimeMillis(),
+            authOverride = identity.authSnapshot,
         )
     }
 
@@ -179,17 +191,88 @@ internal class ViViXYouTubePlaybackTrackingGateway(
     }
 
     companion object {
-        fun computeAccountKey(snapshot: InnerTube.AuthSnapshot): String? {
+        private val stsMutex = Mutex()
+
+        @Volatile
+        private var cachedSignatureTimestamp: Int? = null
+
+        private suspend fun resolveSignatureTimestamp(
+            videoId: String,
+            forceRefresh: Boolean = false,
+        ): Int? = stsMutex.withLock {
+            if (!forceRefresh) {
+                cachedSignatureTimestamp?.let { return@withLock it }
+            } else {
+                cachedSignatureTimestamp = null
+                runCatching { PlayerJsFetcher.invalidateCache() }
+            }
+            val resolved = runCatching { CipherDeobfuscator.signatureTimestamp() }.getOrNull()
+                ?: runCatching { NewPipeExtractor.getSignatureTimestamp(videoId).getOrNull() }.getOrNull()
+            if (resolved != null) {
+                cachedSignatureTimestamp = resolved
+            }
+            resolved
+        }
+
+        /**
+         * Resolves fresh `WEB_REMIX` playback tracking URLs using an active `signatureTimestamp`
+         * so `/player` does not return `UNPLAYABLE` without tracking endpoints.
+         */
+        suspend fun fetchWebRemixPlaybackTracking(
+            videoId: String,
+            clientPlaybackNonce: String,
+            authOverride: InnerTube.AuthSnapshot,
+        ): PlaybackTrackingInfo? {
+            var sts = resolveSignatureTimestamp(videoId, forceRefresh = false)
+            var playerResponse = YouTube.player(
+                videoId = videoId,
+                playlistId = null,
+                client = YouTubeClient.WEB_REMIX,
+                signatureTimestamp = sts,
+                authOverride = authOverride,
+            ).getOrNull()
+
+            if (playerResponse?.playbackTracking?.videostatsPlaybackUrl?.baseUrl.isNullOrBlank()) {
+                val refreshedSts = resolveSignatureTimestamp(videoId, forceRefresh = true)
+                if (refreshedSts != null && refreshedSts != sts) {
+                    sts = refreshedSts
+                    playerResponse = YouTube.player(
+                        videoId = videoId,
+                        playlistId = null,
+                        client = YouTubeClient.WEB_REMIX,
+                        signatureTimestamp = sts,
+                        authOverride = authOverride,
+                    ).getOrNull()
+                }
+            }
+
+            val tracking = playerResponse?.playbackTracking ?: return null
+            if (tracking.videostatsPlaybackUrl?.baseUrl.isNullOrBlank()) return null
+            return PlaybackTrackingInfo(
+                clientPlaybackNonce = clientPlaybackNonce,
+                playbackUrl = tracking.videostatsPlaybackUrl?.baseUrl,
+                watchtimeUrl = tracking.videostatsWatchtimeUrl?.baseUrl,
+                scheduledFlushWalltimeSeconds = tracking.videostatsScheduledFlushWalltimeSeconds,
+                defaultFlushIntervalSeconds = tracking.videostatsDefaultFlushIntervalSeconds,
+                resolvedAtEpochMs = System.currentTimeMillis(),
+            )
+        }
+
+        fun computeFallbackSapisidKey(snapshot: InnerTube.AuthSnapshot): String? {
             val rawCookie = snapshot.cookie?.takeIf { it.isNotBlank() } ?: return null
             if (!YouTube.hasSapCookieAuth(rawCookie)) return null
-            val dataSync = snapshot.dataSyncId?.takeIf { it.isNotBlank() }
-            if (dataSync != null) return "datasync:$dataSync"
             val cookieMap = parseCookieString(rawCookie)
             val sapisid = cookieMap["SAPISID"]
                 ?: cookieMap["__Secure-3PAPISID"]
                 ?: cookieMap["__Secure-1PAPISID"]
                 ?: return null
             return "sapisid:${sha1(sapisid).take(16)}"
+        }
+
+        fun computeAccountKey(snapshot: InnerTube.AuthSnapshot): String? {
+            val sapisidKey = computeFallbackSapisidKey(snapshot) ?: return null
+            val dataSync = snapshot.dataSyncId?.takeIf { it.isNotBlank() }
+            return if (dataSync != null) "datasync:$dataSync" else sapisidKey
         }
     }
 }
@@ -219,11 +302,13 @@ internal class YouTubePlaybackReporter(
     extraWakeSignals: Flow<Unit> = emptyFlow(),
     private val monotonicTimeMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val epochTimeMs: () -> Long = { System.currentTimeMillis() },
-    private val replayDelay: suspend (Long) -> Unit = { delay(it.coerceAtMost(2_000L)) },
+    private val replayDelay: suspend (Long) -> Unit = { delay(it.coerceAtMost(350L)) },
     private val retryDelay: suspend (Long) -> Unit = { delay(it) },
     private val onPingResult: (PlaybackReporterPingResult) -> Unit = {},
     private val onPlaybackRegistered: (String) -> Unit = {},
 ) {
+    val pendingCount: StateFlow<Int>
+        get() = store.pendingCount
     internal sealed interface Ping {
         data class Start(val currentMediaTimeMs: Long) : Ping
 
@@ -267,6 +352,7 @@ internal class YouTubePlaybackReporter(
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.IO)
     private val lock = ReentrantLock()
     private val pendingDrainLock = ReentrantLock()
+    private val drainMutex = Mutex()
     private val consumerJobs = mutableSetOf<Job>()
     private val activePendingIds = mutableSetOf<String>()
     private val wakeChannel = Channel<Unit>(Channel.CONFLATED)
@@ -344,7 +430,7 @@ internal class YouTubePlaybackReporter(
             val current = session
             val currentIdentity = gateway.currentIdentity()
             if (current != null &&
-                (current.playbackInstanceId != playbackInstanceId || current.accountKey != currentIdentity.accountKey)
+                (current.playbackInstanceId != playbackInstanceId || !isSameIdentitySession(current.accountKey, currentIdentity))
             ) {
                 finishLocked(current, endPositionMs = null)
             }
@@ -465,6 +551,11 @@ internal class YouTubePlaybackReporter(
         lock.withLock { consumerJobs.toList() }.joinAll()
         pendingDrainLock.withLock { pendingDrainAttempt }?.await()
     }
+
+    suspend fun forceDrainPending(): ForceDrainResult =
+        withContext(Dispatchers.IO) {
+            drainPendingInternal(ignoreBackoff = true).second
+        }
 
     fun close() {
         lock.withLock {
@@ -599,10 +690,16 @@ internal class YouTubePlaybackReporter(
     }
 
     private suspend fun consume(active: Session) {
+        var currentPing: Ping? = null
+        var opened = false
+        var registeredCallbackSent = false
         try {
-            val initial = active.initialTracking?.takeIf { isFresh(it) }
+            // Only reuse pre-resolved tracking from WEB_REMIX; other clients return non-WEB_REMIX URLs.
+            val initial = active.initialTracking?.takeIf {
+                active.clientName == "WEB_REMIX" && isFresh(it)
+            }
             val tracking =
-                if (!isReportingEnabled(active)) {
+                if (!isReportingEnabled(active) || !gateway.isNetworkConnected()) {
                     null
                 } else {
                     initial
@@ -624,21 +721,22 @@ internal class YouTubePlaybackReporter(
                 }
             }
 
-            var opened = false
-            var registeredCallbackSent = false
             lock.withLock { active.deferred = tracking?.playbackUrl == null }
 
             for (ping in active.pings) {
+                currentPing = ping
                 if (!isReportingEnabled(active)) {
                     active.pendingId()?.let { id ->
                         store.removeAll(setOf(id), active.pendingGeneration)
                     }
                     onPingResult(ping.result(active.clientPlaybackNonce, success = false))
+                    currentPing = null
                     continue
                 }
                 if (lock.withLock { active.deferred }) {
                     persist(active, ping)
                     onPingResult(ping.result(active.clientPlaybackNonce, success = false))
+                    currentPing = null
                     continue
                 }
                 val success =
@@ -694,10 +792,51 @@ internal class YouTubePlaybackReporter(
                     lock.withLock { active.deferred = true }
                     persist(active, ping)
                 }
+                currentPing = null
             }
+        } catch (cancelled: CancellationException) {
+            if (gateway.isQueueOfflineEnabled() && isReportingEnabled(active)) {
+                withContext(NonCancellable) {
+                    currentPing?.let { persist(active, it) }
+                    while (true) {
+                        val buffered = active.pings.tryReceive().getOrNull() ?: break
+                        persist(active, buffered)
+                    }
+                    val finalUnfinished = lock.withLock {
+                        if (!active.finished) {
+                            active.finished = true
+                            if (session === active) session = null
+                            val endMs = active.segments.lastKnownPositionMs()
+                            active.segments.onPause(endMs)
+                            active.accumulating = false
+                            active.segments.drain(endMs, continuePlaying = false)?.let { drained ->
+                                Ping.Watchtime(
+                                    segments = drained,
+                                    currentMediaTimeMs = endMs,
+                                    realTimeMs = active.realTimeMs(),
+                                    final = true,
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                    finalUnfinished?.let { persist(active, it) }
+                }
+            }
+            throw cancelled
         } finally {
             active.pings.close()
         }
+    }
+
+    private fun isSameIdentitySession(
+        sessionAccountKey: String?,
+        currentIdentity: PlaybackSessionIdentity,
+    ): Boolean {
+        if (sessionAccountKey == null) return currentIdentity.accountKey == null
+        return sessionAccountKey == currentIdentity.accountKey ||
+            (currentIdentity.fallbackAccountKey != null && sessionAccountKey == currentIdentity.fallbackAccountKey)
     }
 
     private fun isReportingEnabled(active: Session): Boolean =
@@ -708,7 +847,9 @@ internal class YouTubePlaybackReporter(
 
     private fun isFresh(tracking: PlaybackTrackingInfo): Boolean {
         val ageMs = epochTimeMs() - tracking.resolvedAtEpochMs
-        return ageMs in 0L..TRACKING_MAX_AGE_MS && tracking.playbackUrl != null
+        return ageMs in 0L..TRACKING_MAX_AGE_MS &&
+            !tracking.playbackUrl.isNullOrBlank() &&
+            !tracking.watchtimeUrl.isNullOrBlank()
     }
 
     private fun PlaybackTrackingInfo.toSchedule() =
@@ -771,92 +912,161 @@ internal class YouTubePlaybackReporter(
         }
     }
 
-    private suspend fun drainPending(): Long? {
-        if (!gateway.isNetworkConnected()) return null
-        val identity = gateway.currentIdentity()
-        val accountKey = identity.accountKey ?: return null
-        if (!gateway.isQueueOfflineEnabled() || !gateway.isPlaybackReportingEnabled()) return null
+    private suspend fun drainPending(): Long? = drainPendingInternal(ignoreBackoff = false).first
 
-        for (report in store.all()) {
-            if (report.accountKey != accountKey) continue
-            if (report.pings.isEmpty()) {
-                if (pendingDrainLock.withLock { report.id !in activePendingIds }) {
-                    store.removeIfEmpty(report.id)
-                }
-                continue
-            }
-            if (report.nextAttemptAtMs > epochTimeMs()) continue
-            if (!isReplayCurrent(accountKey)) return null
-            if (!canReplayPending(report.id)) continue
-
-            val tracking =
-                try {
-                    gateway.getPlaybackTracking(
-                        videoId = report.videoId,
-                        clientPlaybackNonce = report.clientPlaybackNonce,
-                        identity = identity,
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-            if (!isReplayCurrent(accountKey)) return null
-            if (!canReplayPending(report.id)) continue
-            if (tracking?.playbackUrl == null) {
-                store.markRetry(report.id, epochTimeMs())
-                break
+    private suspend fun drainPendingInternal(ignoreBackoff: Boolean): Pair<Long?, ForceDrainResult> =
+        drainMutex.withLock {
+            if (!gateway.isNetworkConnected()) return@withLock null to ForceDrainResult()
+            val identity = gateway.currentIdentity()
+            val accountKey = identity.accountKey ?: return@withLock null to ForceDrainResult()
+            if ((!ignoreBackoff && !gateway.isQueueOfflineEnabled()) || !gateway.isPlaybackReportingEnabled()) {
+                return@withLock null to ForceDrainResult()
             }
 
-            var opened = report.pings.none { it is PendingYouTubePlaybackPing.Start }
-            var previousOffset = report.lastAcknowledgedOffsetMs
-            for (ping in report.pings) {
-                val waitMs = (ping.offsetMs - previousOffset).coerceAtLeast(0L)
-                if (waitMs > 0L) replayDelay(waitMs)
-                previousOffset = ping.offsetMs
-                if (!isReplayCurrent(accountKey)) return null
-                if (!canReplayPending(report.id)) break
-                val stillQueued = store.all().any { it.id == report.id && ping in it.pings }
-                if (!stillQueued) break
+            var syncedCount = 0
+            var failedCount = 0
+            val syncedVideoIds = mutableListOf<String>()
 
-                val success =
+            for (report in store.all()) {
+                val matchesAccount = report.accountKey == accountKey ||
+                    (identity.fallbackAccountKey != null && report.accountKey == identity.fallbackAccountKey)
+                if (!matchesAccount) continue
+                if (report.pings.isEmpty()) {
+                    if (pendingDrainLock.withLock { report.id !in activePendingIds }) {
+                        store.removeIfEmpty(report.id)
+                    }
+                    continue
+                }
+                if (!ignoreBackoff && report.nextAttemptAtMs > epochTimeMs()) continue
+                if (!isReplayCurrent(identity, allowWithoutOfflineToggle = ignoreBackoff)) {
+                    return@withLock null to ForceDrainResult(syncedCount, failedCount, syncedVideoIds)
+                }
+                if (!canReplayPending(report.id)) continue
+
+                val tracking =
                     try {
-                        submitPendingPing(report, ping, tracking, opened, identity)
+                        gateway.getPlaybackTracking(
+                            videoId = report.videoId,
+                            clientPlaybackNonce = report.clientPlaybackNonce,
+                            identity = identity,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                if (!isReplayCurrent(identity, allowWithoutOfflineToggle = ignoreBackoff)) {
+                    return@withLock null to ForceDrainResult(syncedCount, failedCount, syncedVideoIds)
+                }
+                if (!canReplayPending(report.id)) continue
+                if (tracking?.playbackUrl == null) {
+                    store.markRetry(report.id, epochTimeMs())
+                    failedCount++
+                    if (!gateway.isNetworkConnected()) break
+                    continue
+                }
+
+                var opened = false
+                var reportRegistered = false
+                if (report.pings.none { it is PendingYouTubePlaybackPing.Start }) {
+                    // When Start succeeded online before going offline, prime this fresh tracking session first.
+                    val firstTimeMs = (report.pings.firstOrNull() as? PendingYouTubePlaybackPing.Watchtime)
+                        ?.currentMediaTimeMs ?: 0L
+                    opened = try {
+                        gateway.registerPlayback(
+                            playbackTrackingUrl = tracking.playbackUrl,
+                            clientPlaybackNonce = tracking.clientPlaybackNonce,
+                            currentMediaTime = WatchTimeSegments.formatSeconds(firstTimeMs),
+                            format = report.format,
+                            identity = identity,
+                        )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                         false
                     }
-                if (!isReplayCurrent(accountKey)) return null
-                if (!canReplayPending(report.id)) break
-                if (!success) {
-                    store.markRetry(report.id, epochTimeMs())
-                    break
+                    if (!opened) {
+                        store.markRetry(report.id, epochTimeMs())
+                        failedCount++
+                        if (!gateway.isNetworkConnected()) break
+                        continue
+                    }
                 }
-                if (ping is PendingYouTubePlaybackPing.Start) {
-                    opened = true
-                    onPlaybackRegistered(report.videoId)
+
+                var previousOffset = report.lastAcknowledgedOffsetMs
+                var reportFailed = false
+                for (ping in report.pings) {
+                    val waitMs = (ping.offsetMs - previousOffset).coerceAtLeast(0L)
+                    if (waitMs > 0L) replayDelay(waitMs)
+                    previousOffset = ping.offsetMs
+                    if (!isReplayCurrent(identity, allowWithoutOfflineToggle = ignoreBackoff)) {
+                        return@withLock null to ForceDrainResult(syncedCount, failedCount, syncedVideoIds)
+                    }
+                    if (!canReplayPending(report.id)) break
+                    val stillQueued = store.all().any { it.id == report.id && ping in it.pings }
+                    if (!stillQueued) break
+
+                    val success =
+                        try {
+                            submitPendingPing(report, ping, tracking, opened, identity)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
+                        }
+                    if (!isReplayCurrent(identity, allowWithoutOfflineToggle = ignoreBackoff)) {
+                        return@withLock null to ForceDrainResult(syncedCount, failedCount, syncedVideoIds)
+                    }
+                    if (!canReplayPending(report.id)) break
+                    if (!success) {
+                        store.markRetry(report.id, epochTimeMs())
+                        failedCount++
+                        reportFailed = true
+                        break
+                    }
+                    if (ping is PendingYouTubePlaybackPing.Start) {
+                        opened = true
+                        if (!reportRegistered) {
+                            reportRegistered = true
+                            syncedCount++
+                            syncedVideoIds += report.videoId
+                            onPlaybackRegistered(report.videoId)
+                        }
+                    } else if (!reportRegistered) {
+                        reportRegistered = true
+                        syncedCount++
+                        syncedVideoIds += report.videoId
+                    }
+                    store.removePing(
+                        report.id,
+                        ping,
+                        retainEmpty = pendingDrainLock.withLock { report.id in activePendingIds },
+                    )
                 }
-                store.removePing(
-                    report.id,
-                    ping,
-                    retainEmpty = pendingDrainLock.withLock { report.id in activePendingIds },
-                )
+                if (reportFailed && !gateway.isNetworkConnected()) break
             }
+
+            val nextDelay = store
+                .all()
+                .filter { report ->
+                    (report.accountKey == accountKey ||
+                        (identity.fallbackAccountKey != null && report.accountKey == identity.fallbackAccountKey)) &&
+                        report.pings.isNotEmpty()
+                }
+                .minOfOrNull { (it.nextAttemptAtMs - epochTimeMs()).takeIf { remaining -> remaining > 0L } ?: BASE_RETRY_MS }
+            nextDelay to ForceDrainResult(syncedCount, failedCount, syncedVideoIds)
         }
-        return store
-            .all()
-            .filter { it.accountKey == accountKey && it.pings.isNotEmpty() }
-            .minOfOrNull { (it.nextAttemptAtMs - epochTimeMs()).takeIf { remaining -> remaining > 0L } ?: BASE_RETRY_MS }
-    }
 
     private fun canReplayPending(id: String): Boolean =
         pendingDrainLock.withLock { id !in activePendingIds }
 
-    private fun isReplayCurrent(accountKey: String): Boolean =
-        gateway.isQueueOfflineEnabled() &&
+    private fun isReplayCurrent(
+        identity: PlaybackSessionIdentity,
+        allowWithoutOfflineToggle: Boolean = false,
+    ): Boolean =
+        (allowWithoutOfflineToggle || gateway.isQueueOfflineEnabled()) &&
             gateway.isPlaybackReportingEnabled() &&
-            gateway.currentIdentity().accountKey == accountKey
+            gateway.isIdentityCurrent(identity)
 
     private suspend fun submitPendingPing(
         report: PendingYouTubePlaybackReport,

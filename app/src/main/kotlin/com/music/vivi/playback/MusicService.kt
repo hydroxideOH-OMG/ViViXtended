@@ -31,6 +31,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -132,6 +133,7 @@ import com.music.vivi.constants.LastFMSessionKey
 import com.music.vivi.constants.LastFMUseNowPlaying
 import com.music.vivi.constants.QueueYouTubeHistoryWhenOfflineKey
 import com.music.vivi.constants.StopMusicOnTaskClearKey
+import com.music.vivi.constants.VisitorCookieKey
 import com.music.vivi.constants.VisitorDataKey
 import com.music.vivi.constants.YtmSyncKey
 import com.music.vivi.constants.MediaSessionConstants.CommandToggleLike
@@ -206,6 +208,7 @@ import com.music.vivi.models.PersistQueue
 import com.music.vivi.models.toMediaMetadata
 import com.music.vivi.playback.audio.SilenceDetectorAudioProcessor
 import com.music.vivi.playback.reporting.DataStorePendingYouTubeHistoryBacking
+import com.music.vivi.playback.reporting.ForceDrainResult
 import com.music.vivi.playback.reporting.PendingYouTubePlaybackReportStore
 import com.music.vivi.playback.reporting.PlaybackReportingResource
 import com.music.vivi.playback.reporting.PlaybackTrackingInfo
@@ -228,6 +231,7 @@ import com.music.vivi.utils.SyncUtils
 import com.music.vivi.utils.YTPlayerUtils
 import com.music.vivi.utils.dataStore
 import com.music.vivi.utils.get
+import com.music.vivi.utils.normalizeDataSyncId
 import com.music.vivi.utils.reportException
 import com.music.vivi.widget.vivimusicWidgetManager
 import com.music.vivi.widget.MusicWidgetReceiver
@@ -241,6 +245,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -553,6 +558,44 @@ class MusicService :
     private var currentPlaybackInstanceId = 0L
     private var youtubePlaybackReporter: YouTubePlaybackReporter? = null
     private var playbackReportTickerJob: Job? = null
+    private val _pendingYouTubeHistoryCount = MutableStateFlow(0)
+    val pendingYouTubeHistoryCount: StateFlow<Int> = _pendingYouTubeHistoryCount.asStateFlow()
+
+    internal suspend fun forceDrainYouTubeHistory(): ForceDrainResult =
+        youtubePlaybackReporter?.forceDrainPending() ?: ForceDrainResult()
+
+    private fun seedYouTubeAuth(
+        cookie: String?,
+        dataSyncId: String?,
+        visitorData: String?,
+        visitorCookie: String?,
+        onlyIfUnset: Boolean,
+    ) {
+        val validVisitor = visitorData?.takeIf { it != "null" }
+        if (validVisitor != null && (!onlyIfUnset || YouTube.visitorData == null)) {
+            YouTube.visitorData = validVisitor
+        }
+        val normalizedSyncId = normalizeDataSyncId(dataSyncId)
+        if (!onlyIfUnset || YouTube.dataSyncId == null) {
+            YouTube.dataSyncId = normalizedSyncId
+        }
+        if (!onlyIfUnset || YouTube.visitorCookie == null) {
+            YouTube.visitorCookie = visitorCookie
+        }
+        if (!onlyIfUnset || YouTube.cookie == null) {
+            runCatching { YouTube.cookie = cookie }
+        }
+    }
+
+    private fun seedYouTubeAuthFromPrefs(prefs: Preferences, onlyIfUnset: Boolean) {
+        seedYouTubeAuth(
+            cookie = prefs[InnerTubeCookieKey],
+            dataSyncId = prefs[DataSyncIdKey],
+            visitorData = prefs[VisitorDataKey],
+            visitorCookie = prefs[VisitorCookieKey],
+            onlyIfUnset = onlyIfUnset,
+        )
+    }
 
     // Tracks the original queue size to distinguish original items from auto-added ones
     private var originalQueueSize: Int = 0
@@ -760,10 +803,13 @@ class MusicService :
         connectivityObserver = NetworkConnectivityObserver(this)
         isNetworkConnected.value = connectivityObserver.isCurrentlyConnected()
 
-        ytmSyncEnabled = dataStore.get(YtmSyncKey, true)
-        pauseListenHistoryEnabled = dataStore.get(PauseListenHistoryKey, false)
-        queueYouTubeHistoryWhenOffline = dataStore.get(QueueYouTubeHistoryWhenOfflineKey, false)
-        youtubePlaybackReporter = YouTubePlaybackReporter(
+        val initialPrefs = runBlocking { dataStore.data.first() }
+        ytmSyncEnabled = initialPrefs[YtmSyncKey] ?: true
+        pauseListenHistoryEnabled = initialPrefs[PauseListenHistoryKey] ?: false
+        queueYouTubeHistoryWhenOffline = initialPrefs[QueueYouTubeHistoryWhenOfflineKey] ?: false
+        seedYouTubeAuthFromPrefs(initialPrefs, onlyIfUnset = true)
+
+        val reporter = YouTubePlaybackReporter(
             parentScope = scope,
             gateway = ViViXYouTubePlaybackTrackingGateway(
                 ytmSyncProvider = { ytmSyncEnabled },
@@ -775,6 +821,12 @@ class MusicService :
             networkConnectedFlow = isNetworkConnected,
             onPlaybackRegistered = { videoId -> playbackRegistered.tryEmit(videoId) },
         )
+        youtubePlaybackReporter = reporter
+        scope.launch {
+            reporter.pendingCount.collect { count ->
+                _pendingYouTubeHistoryCount.value = count
+            }
+        }
 
         scope.launch {
             dataStore.data
@@ -786,6 +838,7 @@ class MusicService :
                         prefs[InnerTubeCookieKey],
                         prefs[DataSyncIdKey],
                         prefs[VisitorDataKey],
+                        prefs[VisitorCookieKey],
                     )
                 }
                 .distinctUntilChanged()
@@ -793,6 +846,13 @@ class MusicService :
                     ytmSyncEnabled = values[0] as Boolean
                     pauseListenHistoryEnabled = values[1] as Boolean
                     queueYouTubeHistoryWhenOffline = values[2] as Boolean
+                    seedYouTubeAuth(
+                        cookie = values[3] as? String,
+                        dataSyncId = values[4] as? String,
+                        visitorData = values[5] as? String,
+                        visitorCookie = values[6] as? String,
+                        onlyIfUnset = false,
+                    )
                     youtubePlaybackReporter?.notifyEnvironmentChanged()
                 }
         }
@@ -4223,8 +4283,8 @@ class MusicService :
         val activeReporter = youtubePlaybackReporter
         youtubePlaybackReporter = null
         if (activeReporter != null) {
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching { withTimeoutOrNull(2_000L) { activeReporter.awaitPendingPings() } }
+            runBlocking(Dispatchers.IO) {
+                runCatching { withTimeoutOrNull(800L) { activeReporter.awaitPendingPings() } }
                 activeReporter.close()
             }
         }

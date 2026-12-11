@@ -16,25 +16,36 @@ import com.music.innertube.pages.HistoryPage
 import com.music.vivi.constants.HideVideoSongsKey
 import com.music.vivi.constants.HistorySource
 import com.music.vivi.constants.InnerTubeCookieKey
+import com.music.vivi.constants.PauseListenHistoryKey
 import com.music.innertube.utils.parseCookieString
 import com.music.vivi.db.MusicDatabase
 import com.music.vivi.playback.PlayerConnection
+import com.music.vivi.playback.reporting.ForceDrainResult
+import com.music.vivi.playback.reporting.ViViXYouTubePlaybackTrackingGateway
+import com.music.vivi.playback.reporting.WatchTimeSegments
 import com.music.vivi.utils.dataStore
 import com.music.vivi.utils.reportException
 import timber.log.Timber
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -51,6 +62,9 @@ constructor(
 ) : ViewModel() {
     companion object {
         private const val TAG = "HistoryViewModel"
+        private const val MAX_FORCE_SYNC_SONGS = 100
+        private const val MIN_FORCE_SYNC_WATCH_MS = 15_000L
+        private const val FALLBACK_DURATION_MS = 180_000L
     }
     var historySource = MutableStateFlow(HistorySource.LOCAL)
 
@@ -144,7 +158,7 @@ constructor(
         .map { eventsMap ->
             val result = mutableListOf<FlatHistoryItem>()
             eventsMap.forEach { (dateAgo, dateEvents) ->
-                result += FlatHistoryItem.LocalHeader(dateAgo)
+                result += FlatHistoryItem.LocalHeader(dateAgo, dateEvents.size)
                 dateEvents.forEachIndexed { index, event ->
                     result += FlatHistoryItem.LocalSong(
                         event = event,
@@ -183,7 +197,7 @@ constructor(
         .map { sections ->
             val result = mutableListOf<FlatHistoryItem>()
             sections?.forEach { section ->
-                result += FlatHistoryItem.RemoteHeader(section.title)
+                result += FlatHistoryItem.RemoteHeader(section.title, section.songs.size)
                 section.songs.forEachIndexed { index, song ->
                     result += FlatHistoryItem.RemoteSong(
                         song = song,
@@ -214,36 +228,218 @@ constructor(
         }
     }
 
+    private val _isRefreshingRemote = MutableStateFlow(false)
+    val isRefreshingRemote: StateFlow<Boolean> = _isRefreshingRemote.asStateFlow()
+
+    private val _pendingOfflineCount = MutableStateFlow(0)
+    val pendingOfflineCount: StateFlow<Int> = _pendingOfflineCount.asStateFlow()
+
+    private val _forceSyncState = MutableStateFlow<ForceSyncState>(ForceSyncState.Idle)
+    val forceSyncState: StateFlow<ForceSyncState> = _forceSyncState.asStateFlow()
+
+    private var boundPlayerConnection: PlayerConnection? = null
+    private var fetchRemoteJob: Job? = null
+    private var pendingCountJob: Job? = null
+    private var forceSyncJob: Job? = null
+    private var playbackRegisteredJob: Job? = null
+
     fun fetchRemoteHistory() {
+        if (fetchRemoteJob?.isActive == true) return
         Timber.tag(TAG).d("[HistorySync] fetchRemoteHistory() called — requesting YouTube.musicHistory()")
-        viewModelScope.launch(Dispatchers.IO) {
-            YouTube.musicHistory()
-                .onSuccess { page ->
-                    val sections = page.sections.orEmpty()
-                    val sectionCount = sections.size
-                    val songCount = sections.sumOf { it.songs.size }
-                    Timber.tag(TAG).i(
-                        "[HistorySync] musicHistory() SUCCESS — %d sections, %d total songs",
-                        sectionCount, songCount
-                    )
-                    historyPage.value = page
-                }
-                .onFailure { err ->
-                    Timber.tag(TAG).e(err, "[HistorySync] musicHistory() FAILED")
-                    reportException(err)
-                }
+        fetchRemoteJob = viewModelScope.launch(Dispatchers.IO) {
+            _isRefreshingRemote.value = true
+            try {
+                YouTube.musicHistory()
+                    .onSuccess { page ->
+                        val sections = page.sections.orEmpty()
+                        val sectionCount = sections.size
+                        val songCount = sections.sumOf { it.songs.size }
+                        Timber.tag(TAG).i(
+                            "[HistorySync] musicHistory() SUCCESS — %d sections, %d total songs",
+                            sectionCount, songCount
+                        )
+                        historyPage.value = page
+                    }
+                    .onFailure { err ->
+                        Timber.tag(TAG).e(err, "[HistorySync] musicHistory() FAILED")
+                        reportException(err)
+                    }
+            } finally {
+                _isRefreshingRemote.value = false
+            }
         }
     }
 
-    private var playbackRegisteredJob: Job? = null
+    /**
+     * Drains queued offline playback reports and forcefully registers any local-only
+     * YouTube tracks from the local history database that are missing from remote YTM history.
+     */
+    fun forceSyncMissingHistory() {
+        if (forceSyncJob?.isActive == true) return
+        forceSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val prefs = context.dataStore.data.first()
+                if (!YouTube.hasSapCookieAuth()) {
+                    _forceSyncState.value = ForceSyncState.NotLoggedIn
+                    return@launch
+                }
+                if (prefs[PauseListenHistoryKey] == true) {
+                    _forceSyncState.value = ForceSyncState.PausedInPrivacy
+                    return@launch
+                }
+
+                val authSnapshot = YouTube.captureAuthSnapshot()
+                _forceSyncState.value = ForceSyncState.Syncing(
+                    drainingOffline = true,
+                    current = 0,
+                    total = 0,
+                    currentSongTitle = null,
+                )
+
+                val drainResult = boundPlayerConnection?.service?.forceDrainYouTubeHistory()
+                    ?: ForceDrainResult()
+
+                val remotePage = YouTube.musicHistory().getOrElse { err ->
+                    if (err is CancellationException) throw err
+                    reportException(err)
+                    _forceSyncState.value = ForceSyncState.Failed(
+                        syncedOfflineCount = drainResult.syncedCount,
+                        message = err.localizedMessage,
+                    )
+                    return@launch
+                }
+                historyPage.value = remotePage
+
+                val remoteIds = remotePage.sections
+                    .orEmpty()
+                    .flatMap { it.songs }
+                    .mapTo(hashSetOf()) { it.id }
+                remoteIds.addAll(drainResult.syncedVideoIds)
+
+                val missing = database.events().first()
+                    .filter { !it.song.song.isLocal && it.song.song.id.isNotBlank() }
+                    .sortedByDescending { it.event.timestamp }
+                    .distinctBy { it.song.song.id }
+                    .filter { it.song.song.id !in remoteIds }
+                    .take(MAX_FORCE_SYNC_SONGS)
+                    .reversed()
+
+                if (missing.isEmpty()) {
+                    _forceSyncState.value = ForceSyncState.Completed(
+                        syncedOfflineCount = drainResult.syncedCount,
+                        syncedMissingCount = 0,
+                        failedCount = drainResult.failedCount,
+                    )
+                    if (drainResult.syncedCount > 0) {
+                        delay(2500L)
+                        fetchRemoteHistory()
+                    }
+                    return@launch
+                }
+
+                var missingSyncedCount = 0
+                var missingFailedCount = 0
+                missing.forEachIndexed { index, eventWithSong ->
+                    currentCoroutineContext().ensureActive()
+                    val song = eventWithSong.song.song
+                    _forceSyncState.value = ForceSyncState.Syncing(
+                        drainingOffline = false,
+                        current = index + 1,
+                        total = missing.size,
+                        currentSongTitle = song.title,
+                    )
+                    val cpn = YouTube.generateCpn()
+                    val tracking = ViViXYouTubePlaybackTrackingGateway.fetchWebRemixPlaybackTracking(
+                        videoId = song.id,
+                        clientPlaybackNonce = cpn,
+                        authOverride = authSnapshot,
+                    )
+                    val playbackUrl = tracking?.playbackUrl
+                    if (playbackUrl.isNullOrBlank()) {
+                        missingFailedCount++
+                    } else {
+                        val registered = YouTube.registerPlaybackWithSession(
+                            playbackTrackingUrl = playbackUrl,
+                            clientPlaybackNonce = cpn,
+                            currentMediaTime = "0",
+                            format = null,
+                            authSnapshot = authSnapshot,
+                        )
+                        if (!registered) {
+                            missingFailedCount++
+                        } else {
+                            val watchtimeUrl = tracking.watchtimeUrl
+                            if (!watchtimeUrl.isNullOrBlank()) {
+                                val maxMs = song.duration
+                                    .takeIf { it > 0 }
+                                    ?.let { it * 1000L }
+                                    ?: FALLBACK_DURATION_MS
+                                val endMs = eventWithSong.event.playTime
+                                    .coerceAtLeast(MIN_FORCE_SYNC_WATCH_MS)
+                                    .coerceAtMost(maxMs.coerceAtLeast(MIN_FORCE_SYNC_WATCH_MS))
+                                val formattedEnd = WatchTimeSegments.formatSeconds(endMs)
+                                YouTube.registerWatchtimeWithSession(
+                                    watchtimeTrackingUrl = watchtimeUrl,
+                                    clientPlaybackNonce = cpn,
+                                    startTimes = "0",
+                                    endTimes = formattedEnd,
+                                    currentMediaTime = formattedEnd,
+                                    realTime = formattedEnd,
+                                    final = true,
+                                    format = null,
+                                    authSnapshot = authSnapshot,
+                                )
+                            }
+                            missingSyncedCount++
+                        }
+                    }
+                    if (index < missing.lastIndex) {
+                        delay(150L)
+                    }
+                }
+
+                val totalSynced = drainResult.syncedCount + missingSyncedCount
+                val totalFailed = drainResult.failedCount + missingFailedCount
+                _forceSyncState.value = ForceSyncState.Completed(
+                    syncedOfflineCount = drainResult.syncedCount,
+                    syncedMissingCount = missingSyncedCount,
+                    failedCount = totalFailed,
+                )
+                if (totalSynced > 0) {
+                    delay(2500L)
+                    fetchRemoteHistory()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                reportException(t)
+                _forceSyncState.value = ForceSyncState.Failed(
+                    syncedOfflineCount = 0,
+                    message = t.localizedMessage,
+                )
+            }
+        }
+    }
+
+    fun dismissForceSyncStatus() {
+        if (_forceSyncState.value !is ForceSyncState.Syncing) {
+            _forceSyncState.value = ForceSyncState.Idle
+        }
+    }
 
     /**
      * Call once from the screen when a [PlayerConnection] is available.
-     * Collects [MusicService.playbackRegistered] and automatically triggers a
-     * remote-history refresh after each successful YouTube.registerPlayback,
-     * regardless of which tab (Local / Remote) is currently visible.
+     * Collects [MusicService.playbackRegistered] and [MusicService.pendingYouTubeHistoryCount]
+     * so auto-refresh and offline queue badges stay up to date.
      */
     fun bindPlayerConnection(playerConnection: PlayerConnection) {
+        boundPlayerConnection = playerConnection
+        pendingCountJob?.cancel()
+        pendingCountJob = viewModelScope.launch {
+            playerConnection.service.pendingYouTubeHistoryCount.collect { count ->
+                _pendingOfflineCount.value = count
+            }
+        }
         playbackRegisteredJob?.cancel()
         playbackRegisteredJob = viewModelScope.launch(Dispatchers.IO) {
             playerConnection.service.playbackRegistered.collect { songId ->
@@ -253,11 +449,37 @@ constructor(
                 )
                 // Give YouTube ~3.5 s to propagate the registration before querying.
                 // A shorter delay (e.g., 1.5s) frequently queries before YouTube's DB updates.
-                kotlinx.coroutines.delay(3500)
+                delay(3500)
                 fetchRemoteHistory()
             }
         }
     }
+}
+
+@Immutable
+sealed interface ForceSyncState {
+    data object Idle : ForceSyncState
+
+    data class Syncing(
+        val drainingOffline: Boolean,
+        val current: Int,
+        val total: Int,
+        val currentSongTitle: String?,
+    ) : ForceSyncState
+
+    data class Completed(
+        val syncedOfflineCount: Int,
+        val syncedMissingCount: Int,
+        val failedCount: Int,
+    ) : ForceSyncState
+
+    data object NotLoggedIn : ForceSyncState
+    data object PausedInPrivacy : ForceSyncState
+
+    data class Failed(
+        val syncedOfflineCount: Int,
+        val message: String?,
+    ) : ForceSyncState
 }
 
 /**
@@ -268,7 +490,7 @@ constructor(
 @Stable
 sealed class FlatHistoryItem {
     /** Section date header for local history. */
-    data class LocalHeader(val dateAgo: DateAgo) : FlatHistoryItem()
+    data class LocalHeader(val dateAgo: DateAgo, val count: Int) : FlatHistoryItem()
 
     /** A single local history song row. */
     data class LocalSong(
@@ -279,7 +501,7 @@ sealed class FlatHistoryItem {
     ) : FlatHistoryItem()
 
     /** Section title header for remote history. */
-    data class RemoteHeader(val title: String) : FlatHistoryItem()
+    data class RemoteHeader(val title: String, val count: Int) : FlatHistoryItem()
 
     /** A single remote history song row. */
     data class RemoteSong(
