@@ -8,6 +8,7 @@ package com.music.vivi.utils
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.metrolist.innertubex.sabr.SabrBootstrap
 import com.music.innertube.NewPipeExtractor
 import com.music.innertube.YouTube
 import com.music.innertube.models.IpVersion
@@ -23,9 +24,13 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -46,7 +51,11 @@ data class ResolvedVideoStream(
     val rangeChunkSizeBytes: Long = 512L * 1024L,
     val contentLengthBytes: Long? = null,
     val isHls: Boolean = false,
+    val sabrBootstrap: SabrBootstrap? = null,
 ) {
+    val isSabr: Boolean
+        get() = sabrBootstrap != null
+
     val shortLabel: String
         get() = "${height}p"
 
@@ -88,16 +97,15 @@ object VideoStreamResolver {
     private val CHUNKED_RANGE_CLIENTS = setOf("ANDROID_VR", "TVHTML5_SIMPLY")
 
     private val VIDEO_CLIENTS: List<YouTubeClient> = listOf(
-        YouTubeClient.ANDROID_VR_1_65_10,
-        YouTubeClient.ANDROID_VR_1_61_48,
-        YouTubeClient.ANDROID_VR_1_43_32,
+        // Skip ANDROID_VR_* here: YouTube returns 403 on subsequent range chunks after initial metadata.
         YouTubeClient.IOS,
         YouTubeClient.TVHTML5,
         YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         YouTubeClient.WEB_REMIX,
+        YouTubeClient.MOBILE,
     )
 
-    private val hlsHttpClient: OkHttpClient = OkHttpClient.Builder()
+    internal val sharedHttpClient: OkHttpClient = OkHttpClient.Builder()
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
                 val addresses = Dns.SYSTEM.lookup(hostname)
@@ -108,6 +116,17 @@ object VideoStreamResolver {
                 }
             }
         })
+        .proxySelector(object : ProxySelector() {
+            override fun select(uri: URI?): List<Proxy> = listOf(YouTube.proxy ?: Proxy.NO_PROXY)
+            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {}
+        })
+        .proxyAuthenticator { _, response ->
+            YouTube.proxyAuth?.let { auth ->
+                response.request.newBuilder().header("Proxy-Authorization", auth).build()
+            } ?: response.request
+        }
+        .followRedirects(true)
+        .followSslRedirects(true)
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
@@ -186,42 +205,44 @@ object VideoStreamResolver {
             maxVideoHeight = preferredMaxHeight ?: 1080,
         ).getOrThrow()
 
-        val resolvedStreams = if (data.isHls) {
-            parseHlsPlaylistStreams(data)
-        } else {
-            val resolvedHeight = data.videoHeight ?: preferredMaxHeight ?: 720
-            val activeStream = ResolvedVideoStream(
-                quality = VideoQuality.fromHeight(resolvedHeight),
-                height = resolvedHeight,
-                width = data.videoWidth,
-                fps = null,
-                mimeType = data.videoMimeType,
-                url = data.videoUrl,
-                headers = data.headers,
-                isProgressive = false,
-                bitrate = data.videoBitrate,
-                requireBoundedRange = data.requireBoundedRange,
-                useRangeChunks = data.useRangeChunks,
-                rangeChunkSizeBytes = data.rangeChunkSizeBytes.takeIf { it > 0L } ?: DEFAULT_RANGE_CHUNK_BYTES,
-                contentLengthBytes = data.contentLengthBytes,
-                isHls = false,
-            )
-            val advertisedPlaceholders = data.availableVideoHeights
-                .filter { it > 0 && VideoQuality.fromHeight(it) != activeStream.quality }
-                .map { h ->
-                    ResolvedVideoStream(
-                        quality = VideoQuality.fromHeight(h),
-                        height = h,
-                        width = null,
-                        fps = null,
-                        mimeType = data.videoMimeType,
-                        url = "",
-                        headers = data.headers,
-                        isProgressive = false,
-                        bitrate = 0,
-                    )
-                }
-            listOf(activeStream) + advertisedPlaceholders
+        val resolvedStreams = when {
+            data.isHls -> parseHlsPlaylistStreams(data)
+            data.sabrVideoBootstrap != null -> sabrStreamsFromBootstrap(videoId, data)
+            else -> {
+                val resolvedHeight = data.videoHeight ?: preferredMaxHeight ?: 720
+                val activeStream = ResolvedVideoStream(
+                    quality = VideoQuality.fromHeight(resolvedHeight),
+                    height = resolvedHeight,
+                    width = data.videoWidth,
+                    fps = null,
+                    mimeType = data.videoMimeType,
+                    url = data.videoUrl,
+                    headers = data.headers,
+                    isProgressive = false,
+                    bitrate = data.videoBitrate,
+                    requireBoundedRange = data.requireBoundedRange,
+                    useRangeChunks = data.useRangeChunks,
+                    rangeChunkSizeBytes = data.rangeChunkSizeBytes.takeIf { it > 0L } ?: DEFAULT_RANGE_CHUNK_BYTES,
+                    contentLengthBytes = data.contentLengthBytes,
+                    isHls = false,
+                )
+                val advertisedPlaceholders = data.availableVideoHeights
+                    .filter { it > 0 && VideoQuality.fromHeight(it) != activeStream.quality }
+                    .map { h ->
+                        ResolvedVideoStream(
+                            quality = VideoQuality.fromHeight(h),
+                            height = h,
+                            width = null,
+                            fps = null,
+                            mimeType = data.videoMimeType,
+                            url = "",
+                            headers = data.headers,
+                            isProgressive = false,
+                            bitrate = 0,
+                        )
+                    }
+                listOf(activeStream) + advertisedPlaceholders
+            }
         }
 
         val deduplicated = deduplicateByQuality(resolvedStreams)
@@ -237,11 +258,53 @@ object VideoStreamResolver {
         )
     }
 
+    internal fun sabrStreamsFromBootstrap(
+        videoId: String,
+        data: InnerTubeXPlayer.VideoPlaybackData,
+    ): List<ResolvedVideoStream> {
+        val bootstrap = data.sabrVideoBootstrap ?: return emptyList()
+        val selectedHeight = data.videoHeight ?: bootstrap.selectedVideoHeight ?: 720
+        val selectedStream = bootstrap.selectedVideoFormat?.let { format ->
+            ResolvedVideoStream(
+                quality = VideoQuality.fromHeight(selectedHeight),
+                height = selectedHeight,
+                width = data.videoWidth ?: bootstrap.selectedVideoWidth,
+                fps = null,
+                mimeType = data.videoMimeType,
+                url = "sabr-video://$videoId?itag=${format.itag}&h=$selectedHeight",
+                headers = emptyMap(),
+                isProgressive = false,
+                bitrate = data.videoBitrate,
+                contentLengthBytes = data.contentLengthBytes ?: bootstrap.selectedVideoContentLengthBytes,
+                isHls = false,
+                sabrBootstrap = bootstrap,
+            )
+        }
+        val variantStreams = bootstrap.videoVariants.map { variant ->
+            val variantBootstrap = bootstrap.withVideoVariant(variant)
+            ResolvedVideoStream(
+                quality = VideoQuality.fromHeight(variant.height),
+                height = variant.height,
+                width = variant.width,
+                fps = null,
+                mimeType = variant.mimeType,
+                url = "sabr-video://$videoId?itag=${variant.format.itag}&h=${variant.height}",
+                headers = emptyMap(),
+                isProgressive = false,
+                bitrate = variant.bitrate,
+                contentLengthBytes = variant.contentLengthBytes,
+                isHls = false,
+                sabrBootstrap = variantBootstrap,
+            )
+        }
+        return variantStreams + listOfNotNull(selectedStream)
+    }
+
     private fun parseHlsPlaylistStreams(data: InnerTubeXPlayer.VideoPlaybackData): List<ResolvedVideoStream> {
         val variants = runCatching {
             val reqBuilder = Request.Builder().url(data.videoUrl)
             data.headers.forEach { (k, v) -> reqBuilder.header(k, v) }
-            hlsHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            sharedHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching emptyList()
                 val body = resp.body.string()
                 parseHlsMasterPlaylist(

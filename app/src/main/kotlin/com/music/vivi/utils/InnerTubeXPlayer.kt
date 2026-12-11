@@ -27,6 +27,11 @@ import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
 import com.metrolist.innertubex.bodyAsTextLimited
 import com.metrolist.innertubex.models.YouTubeClient as InnerTubeXYouTubeClient
+import com.metrolist.innertubex.sabr.ExperimentalSabrApi
+import com.metrolist.innertubex.sabr.SabrBootstrap
+import com.metrolist.innertubex.sabr.SabrChunk
+import com.metrolist.innertubex.sabr.SabrVideoStream
+import kotlinx.coroutines.flow.Flow
 import com.music.innertube.utils.YouTubeLyricsExtractor
 import com.music.innertube.models.IpVersion
 import com.music.vivi.constants.AudioQuality
@@ -300,6 +305,7 @@ object InnerTubeXPlayer {
         val rangeChunkSizeBytes: Long,
         val contentLengthBytes: Long?,
         val isHls: Boolean,
+        val sabrVideoBootstrap: SabrBootstrap? = null,
     )
 
     suspend fun extractVideoStream(
@@ -308,12 +314,19 @@ object InnerTubeXPlayer {
     ): Result<VideoPlaybackData> =
         try {
             syncSessionContext()
+            if (innerTubeX.visitorData.isNullOrBlank()) {
+                runNonCancellation {
+                    com.music.innertube.YouTube.refreshVisitorData().getOrNull()?.also { freshVisitor ->
+                        innerTubeX.visitorData = freshVisitor
+                    }
+                }
+            }
             val hints = ContentHints(
                 wantVideo = true,
                 maxVideoHeight = maxVideoHeight,
             ).withStreamCapabilities(
                 allowHls = true,
-                allowSabr = false,
+                allowSabr = true,
                 allowBoundedRange = true,
             )
             val stream = requireNotNull(
@@ -325,15 +338,24 @@ object InnerTubeXPlayer {
                 )
             ) { "InnerTubeX returned no playable stream for video=$videoId" }
 
+            val sabrBootstrap = stream.sabrVideoBootstrap
             val resolvedVideoUrl = stream.videoUrl?.takeIf { it.isNotBlank() }
+                ?: sabrBootstrap?.let { bootstrap ->
+                    "sabr-video://$videoId?itag=${bootstrap.selectedVideoFormat?.itag ?: stream.videoItag ?: 0}"
+                }
                 ?: throw IllegalStateException("InnerTubeX did not return a video stream for $videoId (client=${stream.clientName})")
-            val rawMime = stream.videoMimeType ?: stream.mimeType ?: "video/mp4"
+            val rawMime = stream.videoMimeType
+                ?: sabrBootstrap?.selectedVideoMimeType?.substringBefore(';')?.trim()
+                ?: stream.mimeType
+                ?: "video/mp4"
             val fullMime = stream.videoCodecs?.takeIf { it.isNotBlank() }?.let { codecs ->
                 if (rawMime.contains("codecs=", ignoreCase = true)) rawMime else "$rawMime; codecs=\"$codecs\""
-            } ?: rawMime
-            val isHls = rawMime.contains("mpegurl", ignoreCase = true) ||
-                resolvedVideoUrl.contains("/hls_playlist/", ignoreCase = true) ||
-                resolvedVideoUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+            } ?: sabrBootstrap?.selectedVideoMimeType ?: rawMime
+            val isHls = sabrBootstrap == null && (
+                rawMime.contains("mpegurl", ignoreCase = true) ||
+                    resolvedVideoUrl.contains("/hls_playlist/", ignoreCase = true) ||
+                    resolvedVideoUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                )
             val expiresSec = stream.expiresAt
                 ?.let { ((it.toEpochMilliseconds() - Clock.System.now().toEpochMilliseconds()) / 1000L).toInt() }
                 ?.coerceAtLeast(120)
@@ -343,18 +365,19 @@ object InnerTubeXPlayer {
                 VideoPlaybackData(
                     videoUrl = resolvedVideoUrl,
                     headers = stream.headers,
-                    videoWidth = stream.videoWidth,
-                    videoHeight = stream.videoHeight,
+                    videoWidth = stream.videoWidth ?: sabrBootstrap?.selectedVideoWidth,
+                    videoHeight = stream.videoHeight ?: sabrBootstrap?.selectedVideoHeight,
                     videoMimeType = fullMime,
-                    videoBitrate = stream.videoBitrate ?: 0,
+                    videoBitrate = stream.videoBitrate ?: sabrBootstrap?.selectedVideoBitrate ?: 0,
                     availableVideoHeights = stream.availableVideoHeights,
                     expiresInSeconds = expiresSec,
                     clientName = stream.clientName,
                     requireBoundedRange = stream.requireBoundedRange,
                     useRangeChunks = stream.useRangeChunks,
                     rangeChunkSizeBytes = stream.rangeChunkSizeBytes,
-                    contentLengthBytes = stream.videoContentLengthBytes,
+                    contentLengthBytes = stream.videoContentLengthBytes ?: sabrBootstrap?.selectedVideoContentLengthBytes,
                     isHls = isHls,
+                    sabrVideoBootstrap = sabrBootstrap,
                 )
             )
         } catch (error: CancellationException) {
@@ -371,6 +394,23 @@ object InnerTubeXPlayer {
         } catch (error: Exception) {
             Result.failure(error)
         }
+
+    /**
+     * Opens a live SABR video segment stream backed by [httpClient] and synchronized to [playbackPositionMs].
+     */
+    @OptIn(ExperimentalSabrApi::class)
+    fun openSabrVideoChunks(
+        bootstrap: SabrBootstrap,
+        initialPlayerTimeMs: Long = 0L,
+        playbackPositionMs: (() -> Long)? = null,
+    ): Flow<SabrChunk> =
+        SabrVideoStream(
+            httpClient = httpClient,
+            bootstrap = bootstrap,
+            playbackPositionMs = playbackPositionMs,
+            initialPlayerTimeMs = initialPlayerTimeMs,
+            logger = logger,
+        ).chunks()
 
     /**
      * Fetches synced LRC (or plain fallback) lyrics from YouTube Music via `innertubex`.
