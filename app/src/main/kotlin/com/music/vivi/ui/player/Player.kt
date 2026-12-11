@@ -284,6 +284,7 @@ import com.music.vivi.vivimusic.isSpeaker
 import com.music.vivi.vivimusic.AudioDeviceBottomSheet
 import com.music.vivi.ui.component.BottomSheet
 import com.music.vivi.ui.component.BottomSheetState
+import com.music.vivi.ui.component.CastButton
 import com.music.vivi.ui.player.backdrop.PlayerBlurBackdrop
 import com.music.vivi.ui.player.backdrop.rememberArtworkBlurBitmap
 import com.music.vivi.ui.component.LocalBottomSheetPageState
@@ -3730,12 +3731,13 @@ fun BottomSheetPlayer(
                             exit = fadeOut(motionScheme.fastEffectsSpec()),
                         ) {
                             Box(
-                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
                                         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
                                         bottom = 4.dp,
+                                        start = 16.dp,
+                                        end = 16.dp,
                                     )
                                     .graphicsLayer { alpha = canvasControlsAlpha }
                                     .then(
@@ -3754,6 +3756,15 @@ fun BottomSheetPlayer(
                                     inactiveContentColor = sideButtonContentColor,
                                     onSelectMode = { mode -> requestFormatSwitch(mode, false) },
                                     onLongPressMode = { mode -> requestFormatSwitch(mode, true) },
+                                    modifier = Modifier.align(Alignment.Center),
+                                )
+
+                                CastButton(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .size(40.dp),
+                                    tintColor = if (isCanvasActive) Color.White else TextBackgroundColor,
+                                    showBackground = false,
                                 )
                             }
                         }

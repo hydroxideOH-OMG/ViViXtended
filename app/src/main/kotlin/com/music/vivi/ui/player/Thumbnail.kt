@@ -94,6 +94,7 @@ import coil3.request.crossfade
 import com.music.vivi.LocalListenTogetherManager
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
+import com.music.vivi.constants.AudioVideoSwitchEnabledKey
 import com.music.vivi.constants.CropAlbumArtKey
 import com.music.vivi.constants.ViViXDefaults
 import com.music.vivi.constants.HidePlayerThumbnailKey
@@ -350,6 +351,8 @@ fun Thumbnail(
     // Preferences - computed once
     // Disable swipe for Listen Together guests
     val (useNewPlayerDesign) = rememberPreference(UseNewPlayerDesignKey, false)
+    val (audioVideoSwitchEnabled) = rememberPreference(AudioVideoSwitchEnabledKey, true)
+    val hideNowPlayingHeader = useNewPlayerDesign && audioVideoSwitchEnabled
     val swipeThumbnailPref by rememberPreference(SwipeThumbnailKey, true)
     val swipeThumbnail = swipeThumbnailPref && !isListenTogetherGuest
     val hidePlayerThumbnail by rememberPreference(HidePlayerThumbnailKey, false)
@@ -478,15 +481,21 @@ fun Thumbnail(
             exit = fadeOut(),
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!isLandscape && useNewPlayerDesign) Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility) else Modifier),
+                .then(
+                    if (!isLandscape && useNewPlayerDesign && !hideNowPlayingHeader) {
+                        Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                    } else {
+                        Modifier
+                    }
+                ),
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = if (isLandscape) Arrangement.Center else Arrangement.Top
             ) {
-                // Now Playing header - hide in landscape mode and in old player
-                if (!isLandscape && useNewPlayerDesign) {
+                // Hide Now Playing header in landscape, old player, and M3E portrait when Song/Video toggle is enabled.
+                if (!isLandscape && useNewPlayerDesign && !hideNowPlayingHeader) {
                     ThumbnailHeader(
                         queueTitle = queueTitle,
                         albumTitle = mediaMetadata?.album?.title,
