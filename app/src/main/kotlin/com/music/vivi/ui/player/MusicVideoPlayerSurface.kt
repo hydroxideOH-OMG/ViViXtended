@@ -97,11 +97,17 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil3.compose.AsyncImage
 import com.music.vivi.R
@@ -118,12 +124,18 @@ import com.music.vivi.ui.component.scaledThinSliderHeight
 import com.music.vivi.ui.component.scaledWavySliderStrokeWidth
 import com.music.vivi.ui.component.scaledWavySliderThumbRadius
 import com.music.vivi.ui.utils.rememberReducedMotion
+import com.music.vivi.utils.InnerTubeXPlayer
 import com.music.vivi.utils.MediaFormatMode
 import com.music.vivi.utils.ResolvedVideoStream
+import com.music.vivi.utils.SabrVideoDataSource
+import com.music.vivi.utils.SabrVideoInputStream
+import com.music.vivi.utils.VideoStreamResolver
 import com.music.vivi.utils.makeTimeString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import okhttp3.OkHttpClient
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 /**
@@ -150,8 +162,8 @@ fun MusicVideoSurface(
     val motionScheme = MaterialTheme.motionScheme
     val reducedMotion = rememberReducedMotion()
     var isLifecycleResumed by remember { mutableStateOf(true) }
-    var isVideoReady by remember(stream?.url) { mutableStateOf(false) }
-    var isVideoBuffering by remember(stream?.url) { mutableStateOf(false) }
+    var isVideoReady by remember(stream) { mutableStateOf(false) }
+    var isVideoBuffering by remember(stream) { mutableStateOf(false) }
     val latestStream by rememberUpdatedState(stream)
 
     DisposableEffect(lifecycleOwner) {
@@ -166,19 +178,50 @@ fun MusicVideoSurface(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val activeSabrRef = remember { AtomicReference<SabrVideoInputStream?>(null) }
+
     val dataSourceFactory = remember {
         DataSource.Factory {
-            BoundedRangeVideoHttpDataSource { latestStream }
+            val current = latestStream
+            val sabrStream = activeSabrRef.get()
+            if (current?.sabrBootstrap != null && sabrStream != null) {
+                SabrVideoDataSource(sabrStream)
+            } else {
+                BoundedRangeVideoHttpDataSource(
+                    streamProvider = { latestStream },
+                    httpClient = VideoStreamResolver.sharedHttpClient,
+                )
+            }
         }
     }
 
     val exoPlayer = remember {
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-        ExoPlayer.Builder(context)
+        val extractorsFactory = ExtractorsFactory {
+            arrayOf(
+                FragmentedMp4Extractor(),
+                MatroskaExtractor(),
+                Mp4Extractor(),
+            )
+        }
+        val mediaSourceFactory = DefaultMediaSourceFactory(context, extractorsFactory)
+            .setDataSourceFactory(dataSourceFactory)
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+        val trackSelector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_METADATA, true)
+                .setMaxVideoSize(4096, 4096)
+                .build()
+        }
+        ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setTrackSelector(trackSelector)
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(1_500, 15_000, 750, 1_500)
+                    .setBufferDurationsMs(5_000, 30_000, 1_500, 3_000)
+                    .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             )
             .build()
@@ -224,6 +267,8 @@ fun MusicVideoSurface(
         exoPlayer.addListener(listener)
         onDispose {
             exoPlayer.removeListener(listener)
+            // Unblock any suspended SABR read before tearing down ExoPlayer's loader threads.
+            activeSabrRef.getAndSet(null)?.close()
             exoPlayer.release()
         }
     }
@@ -238,26 +283,52 @@ fun MusicVideoSurface(
     }
 
     // Load or hot-swap video stream at the current audio timestamp
-    LaunchedEffect(stream?.url) {
+    LaunchedEffect(stream) {
         val targetStream = stream
         if (targetStream == null || targetStream.url.isBlank()) {
             isVideoReady = false
             isVideoBuffering = false
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
+            activeSabrRef.getAndSet(null)?.close()
             return@LaunchedEffect
         }
 
         isVideoReady = false
         isVideoBuffering = true
 
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        val previousSabr = activeSabrRef.getAndSet(null)
+        previousSabr?.close()
+
         val startPosMs = audioPositionProvider().coerceAtLeast(0L)
+        val bootstrap = targetStream.sabrBootstrap
+        if (bootstrap != null) {
+            val newSabr = SabrVideoInputStream(
+                mediaSize = targetStream.contentLengthBytes ?: bootstrap.selectedVideoContentLengthBytes,
+                streamFactory = { initialTimeMs, positionProvider ->
+                    InnerTubeXPlayer.openSabrVideoChunks(
+                        bootstrap = bootstrap,
+                        initialPlayerTimeMs = initialTimeMs,
+                        playbackPositionMs = positionProvider,
+                    )
+                },
+                seekPrerollMs = SabrVideoInputStream.VIDEO_SEEK_PREROLL_MS,
+                initialPlayerTimeMs = startPosMs,
+                tempDirectory = context.cacheDir,
+            )
+            activeSabrRef.set(newSabr)
+        }
+
         val mediaItem = MediaItem.Builder()
             .setUri(targetStream.url)
             .apply {
-                if (targetStream.isHls ||
-                    targetStream.mimeType.contains("mpegurl", ignoreCase = true) ||
-                    targetStream.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                if (bootstrap == null && (
+                        targetStream.isHls ||
+                            targetStream.mimeType.contains("mpegurl", ignoreCase = true) ||
+                            targetStream.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                        )
                 ) {
                     setMimeType(MimeTypes.APPLICATION_M3U8)
                 }
@@ -272,6 +343,7 @@ fun MusicVideoSurface(
     LaunchedEffect(shouldPlayVideo) {
         if (shouldPlayVideo) {
             val targetPos = audioPositionProvider().coerceAtLeast(0L)
+            activeSabrRef.get()?.updatePlaybackPosition(targetPos)
             if (abs(exoPlayer.currentPosition - targetPos) > 400L) {
                 exoPlayer.seekTo(targetPos)
             }
@@ -280,11 +352,13 @@ fun MusicVideoSurface(
     }
 
     // Periodic drift correction loop keeping video tightly locked to audio clock
-    LaunchedEffect(stream?.url, isSurfaceVisible, isLifecycleResumed) {
+    LaunchedEffect(stream, isSurfaceVisible, isLifecycleResumed) {
         if (stream == null || !isSurfaceVisible || !isLifecycleResumed) return@LaunchedEffect
         while (isActive) {
             delay(450L)
             val audioPos = audioPositionProvider().coerceAtLeast(0L)
+            val sabrStream = activeSabrRef.get()
+            sabrStream?.updatePlaybackPosition(audioPos)
             val videoPos = exoPlayer.currentPosition.coerceAtLeast(0L)
             val videoDuration = exoPlayer.duration
             val drift = abs(videoPos - audioPos)
@@ -379,9 +453,10 @@ fun MusicVideoSurface(
 @androidx.annotation.OptIn(UnstableApi::class)
 private class BoundedRangeVideoHttpDataSource(
     private val streamProvider: () -> ResolvedVideoStream?,
+    private val httpClient: OkHttpClient,
 ) : BaseDataSource(/* isNetwork = */ true) {
 
-    private var innerSource: DefaultHttpDataSource? = null
+    private var innerSource: HttpDataSource? = null
     private var outerSpec: DataSpec? = null
     private var boundedMode = false
     private var chunkSizeBytes = DEFAULT_CHUNK_BYTES
@@ -559,11 +634,8 @@ private class BoundedRangeVideoHttpDataSource(
             .build()
     }
 
-    private fun createDelegate(): DefaultHttpDataSource =
-        DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
+    private fun createDelegate(): HttpDataSource =
+        OkHttpDataSource.Factory(httpClient)
             .apply {
                 requestHeaders["User-Agent"]?.let { setUserAgent(it) }
                 if (requestHeaders.isNotEmpty()) {
