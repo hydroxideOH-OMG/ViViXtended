@@ -317,3 +317,12 @@ dependencies {
     testImplementation(libs.junit)
 }
 
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion(libs.versions.kotlin.get())
+            because("Support Kotlin 2.5.0 class metadata inside Hilt annotation processors")
+        }
+    }
+}
+
