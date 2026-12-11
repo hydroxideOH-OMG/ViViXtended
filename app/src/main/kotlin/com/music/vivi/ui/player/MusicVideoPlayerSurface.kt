@@ -8,6 +8,7 @@ package com.music.vivi.ui.player
 import android.app.Activity
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.SystemClock
 import android.view.TextureView
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -22,8 +23,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -56,8 +60,11 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -138,33 +145,155 @@ import timber.log.Timber
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
+internal const val VIDEO_SYNC_DRIFT_DEADBAND_MS = 220L
+internal const val VIDEO_SYNC_SPEED_NUDGE_THRESHOLD_MS = 350L
+internal const val VIDEO_SYNC_SPEED_STRONG_THRESHOLD_MS = 900L
+internal const val VIDEO_SYNC_HARD_SEEK_THRESHOLD_MS = 1_800L
+internal const val VIDEO_SYNC_LARGE_JUMP_THRESHOLD_MS = 4_000L
+internal const val VIDEO_SYNC_SEEK_COOLDOWN_MS = 2_500L
+internal const val VIDEO_SYNC_LARGE_JUMP_COOLDOWN_MS = 450L
+
+internal sealed interface VideoSyncAction {
+    data object None : VideoSyncAction
+    data class SetPlaybackSpeed(val speed: Float) : VideoSyncAction
+    data class SeekTo(val positionMs: Long) : VideoSyncAction
+}
+
+internal fun computeVideoSyncAction(
+    audioPositionMs: Long,
+    videoPositionMs: Long,
+    videoDurationMs: Long,
+    isVideoReady: Boolean,
+    isVideoBuffering: Boolean,
+    isVideoPlaying: Boolean,
+    currentPlaybackSpeed: Float,
+    msSinceLastSeek: Long,
+    basePlaybackSpeed: Float = 1f,
+): VideoSyncAction {
+    val safeBaseSpeed = basePlaybackSpeed.coerceIn(0.25f, 3f)
+    if (!isVideoReady || isVideoBuffering || !isVideoPlaying) {
+        return if (abs(currentPlaybackSpeed - safeBaseSpeed) > 0.01f) {
+            VideoSyncAction.SetPlaybackSpeed(safeBaseSpeed)
+        } else {
+            VideoSyncAction.None
+        }
+    }
+
+    val safeAudioPos = audioPositionMs.coerceAtLeast(0L)
+    if (videoDurationMs > 0L && safeAudioPos >= videoDurationMs) {
+        return if (abs(currentPlaybackSpeed - safeBaseSpeed) > 0.01f) {
+            VideoSyncAction.SetPlaybackSpeed(safeBaseSpeed)
+        } else {
+            VideoSyncAction.None
+        }
+    }
+
+    val driftMs = safeAudioPos - videoPositionMs.coerceAtLeast(0L)
+    val absDrift = abs(driftMs)
+
+    if ((absDrift >= VIDEO_SYNC_LARGE_JUMP_THRESHOLD_MS && msSinceLastSeek >= VIDEO_SYNC_LARGE_JUMP_COOLDOWN_MS) ||
+        (absDrift >= VIDEO_SYNC_HARD_SEEK_THRESHOLD_MS && msSinceLastSeek >= VIDEO_SYNC_SEEK_COOLDOWN_MS)
+    ) {
+        return VideoSyncAction.SeekTo(safeAudioPos)
+    }
+
+    if (absDrift >= VIDEO_SYNC_SPEED_NUDGE_THRESHOLD_MS) {
+        val factor = when {
+            driftMs > VIDEO_SYNC_SPEED_STRONG_THRESHOLD_MS -> 1.12f
+            driftMs > 0L -> 1.05f
+            driftMs < -VIDEO_SYNC_SPEED_STRONG_THRESHOLD_MS -> 0.88f
+            else -> 0.95f
+        }
+        val targetSpeed = (safeBaseSpeed * factor).coerceIn(0.25f, 3f)
+        return if (abs(currentPlaybackSpeed - targetSpeed) > 0.01f) {
+            VideoSyncAction.SetPlaybackSpeed(targetSpeed)
+        } else {
+            VideoSyncAction.None
+        }
+    }
+
+    if (absDrift <= VIDEO_SYNC_DRIFT_DEADBAND_MS && abs(currentPlaybackSpeed - safeBaseSpeed) > 0.01f) {
+        return VideoSyncAction.SetPlaybackSpeed(safeBaseSpeed)
+    }
+
+    return VideoSyncAction.None
+}
+
 /**
- * Hardware-accelerated muted ExoPlayer + TextureView video surface synchronized
- * to MusicService's primary audio clock. Supports Fit / Fill framing, bounded HTTP range
- * chunking for CDN compatibility, HLS manifests, and instant quality hot-swapping.
+ * Shared hardware-accelerated muted ExoPlayer controller shared seamlessly across
+ * portrait preview and fullscreen landscape video views without tearing down the stream
+ * or decoder on orientation changes.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Stable
+@androidx.annotation.OptIn(UnstableApi::class)
+class MusicVideoPlayerController internal constructor(
+    internal val exoPlayer: ExoPlayer,
+    private val activeSabrRef: AtomicReference<SabrVideoInputStream?>,
+) {
+    internal var activeStream by mutableStateOf<ResolvedVideoStream?>(null)
+    var isVideoReady by mutableStateOf(false)
+        internal set
+    var isVideoBuffering by mutableStateOf(false)
+        internal set
+    var videoAspectRatio by mutableFloatStateOf(0f)
+        internal set
+
+    internal var lastSyncSeekElapsedMs by mutableLongStateOf(0L)
+    private var activeSurfaceToken: String? = null
+    private var activeTextureView: TextureView? = null
+
+    fun attachSurface(token: String, textureView: TextureView) {
+        if (activeSurfaceToken == token && activeTextureView === textureView) return
+        activeSurfaceToken = token
+        activeTextureView = textureView
+        exoPlayer.setVideoTextureView(textureView)
+    }
+
+    fun detachSurface(token: String, textureView: TextureView) {
+        if (activeSurfaceToken == token && activeTextureView === textureView) {
+            exoPlayer.clearVideoTextureView(textureView)
+            activeSurfaceToken = null
+            activeTextureView = null
+        }
+    }
+
+    fun syncToSeek(positionMs: Long) {
+        val stream = activeStream ?: return
+        val clamped = positionMs.coerceAtLeast(0L)
+        val duration = exoPlayer.duration
+        if (duration != C.TIME_UNSET && duration > 0L && clamped >= duration) return
+        val sabrStream = activeSabrRef.get()
+        if (sabrStream != null && stream.sabrBootstrap != null) {
+            sabrStream.beginPlaybackSeek(clamped)
+            exoPlayer.seekTo(clamped)
+            sabrStream.endPlaybackSeek(clamped)
+        } else {
+            exoPlayer.seekTo(clamped)
+        }
+        if (abs(exoPlayer.playbackParameters.speed - 1f) > 0.01f) {
+            exoPlayer.setPlaybackSpeed(1f)
+        }
+        lastSyncSeekElapsedMs = SystemClock.elapsedRealtime()
+    }
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun MusicVideoSurface(
+fun rememberMusicVideoPlayerController(
     stream: ResolvedVideoStream?,
-    fallbackArtworkUrl: String?,
     isAudioPlaying: Boolean,
-    isSurfaceVisible: Boolean,
+    isAnySurfaceVisible: Boolean,
     audioPositionProvider: () -> Long,
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
-    isLoadingStream: Boolean = false,
-    onStreamError: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
+    basePlaybackSpeedProvider: () -> Float = { 1f },
+    onStreamError: () -> Unit,
+): MusicVideoPlayerController {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val motionScheme = MaterialTheme.motionScheme
-    val reducedMotion = rememberReducedMotion()
     var isLifecycleResumed by remember { mutableStateOf(true) }
-    var isVideoReady by remember(stream) { mutableStateOf(false) }
-    var isVideoBuffering by remember(stream) { mutableStateOf(false) }
     val latestStream by rememberUpdatedState(stream)
+    val latestAudioPositionProvider by rememberUpdatedState(audioPositionProvider)
+    val latestBasePlaybackSpeedProvider by rememberUpdatedState(basePlaybackSpeedProvider)
+    val latestOnStreamError by rememberUpdatedState(onStreamError)
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -195,7 +324,7 @@ fun MusicVideoSurface(
         }
     }
 
-    val exoPlayer = remember {
+    val controller = remember {
         val extractorsFactory = ExtractorsFactory {
             arrayOf(
                 FragmentedMp4Extractor(),
@@ -215,7 +344,7 @@ fun MusicVideoSurface(
                 .setMaxVideoSize(4096, 4096)
                 .build()
         }
-        ExoPlayer.Builder(context, renderersFactory)
+        val exoPlayer = ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(
@@ -229,39 +358,34 @@ fun MusicVideoSurface(
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_OFF
             }
+        MusicVideoPlayerController(exoPlayer, activeSabrRef)
     }
 
-    val aspectRatioFrameLayout = remember {
-        AspectRatioFrameLayout(context).apply {
-            this.resizeMode = resizeMode
-            setBackgroundColor(AndroidColor.BLACK)
-        }
-    }
+    val shouldPlayVideo = isAudioPlaying && isAnySurfaceVisible && isLifecycleResumed && stream != null
 
-    val shouldPlayVideo = isAudioPlaying && isSurfaceVisible && isLifecycleResumed && stream != null
-
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(controller) {
+        val exoPlayer = controller.exoPlayer
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
-                    aspectRatioFrameLayout.setAspectRatio(ratio)
+                    controller.videoAspectRatio =
+                        (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
                 }
             }
 
             override fun onRenderedFirstFrame() {
-                isVideoReady = true
-                isVideoBuffering = false
+                controller.isVideoReady = true
+                controller.isVideoBuffering = false
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                isVideoBuffering = playbackState == Player.STATE_BUFFERING
+                controller.isVideoBuffering = playbackState == Player.STATE_BUFFERING
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 Timber.tag("MusicVideoSurface").w(error, "Video ExoPlayer error")
-                isVideoBuffering = false
-                onStreamError()
+                controller.isVideoBuffering = false
+                latestOnStreamError()
             }
         }
         exoPlayer.addListener(listener)
@@ -273,40 +397,34 @@ fun MusicVideoSurface(
         }
     }
 
-    LaunchedEffect(resizeMode) {
-        aspectRatioFrameLayout.resizeMode = resizeMode
-        exoPlayer.videoScalingMode = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-        } else {
-            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        }
-    }
-
-    // Load or hot-swap video stream at the current audio timestamp
     LaunchedEffect(stream) {
-        val targetStream = stream
-        if (targetStream == null || targetStream.url.isBlank()) {
-            isVideoReady = false
-            isVideoBuffering = false
+        val exoPlayer = controller.exoPlayer
+        controller.activeStream = stream
+        if (stream == null || stream.url.isBlank()) {
+            controller.isVideoReady = false
+            controller.isVideoBuffering = false
+            controller.videoAspectRatio = 0f
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
             activeSabrRef.getAndSet(null)?.close()
             return@LaunchedEffect
         }
 
-        isVideoReady = false
-        isVideoBuffering = true
+        controller.isVideoReady = false
+        controller.isVideoBuffering = true
+        controller.videoAspectRatio = 0f
+        exoPlayer.setPlaybackSpeed(1f)
+        controller.lastSyncSeekElapsedMs = SystemClock.elapsedRealtime()
 
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
-        val previousSabr = activeSabrRef.getAndSet(null)
-        previousSabr?.close()
+        activeSabrRef.getAndSet(null)?.close()
 
-        val startPosMs = audioPositionProvider().coerceAtLeast(0L)
-        val bootstrap = targetStream.sabrBootstrap
+        val startPosMs = latestAudioPositionProvider().coerceAtLeast(0L)
+        val bootstrap = stream.sabrBootstrap
         if (bootstrap != null) {
             val newSabr = SabrVideoInputStream(
-                mediaSize = targetStream.contentLengthBytes ?: bootstrap.selectedVideoContentLengthBytes,
+                mediaSize = stream.contentLengthBytes ?: bootstrap.selectedVideoContentLengthBytes,
                 streamFactory = { initialTimeMs, positionProvider ->
                     InnerTubeXPlayer.openSabrVideoChunks(
                         bootstrap = bootstrap,
@@ -322,12 +440,12 @@ fun MusicVideoSurface(
         }
 
         val mediaItem = MediaItem.Builder()
-            .setUri(targetStream.url)
+            .setUri(stream.url)
             .apply {
                 if (bootstrap == null && (
-                        targetStream.isHls ||
-                            targetStream.mimeType.contains("mpegurl", ignoreCase = true) ||
-                            targetStream.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                        stream.isHls ||
+                            stream.mimeType.contains("mpegurl", ignoreCase = true) ||
+                            stream.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
                         )
                 ) {
                     setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -339,37 +457,114 @@ fun MusicVideoSurface(
         exoPlayer.playWhenReady = shouldPlayVideo
     }
 
-    // Mirror audio play/pause state & snap immediately when resuming
     LaunchedEffect(shouldPlayVideo) {
-        if (shouldPlayVideo) {
-            val targetPos = audioPositionProvider().coerceAtLeast(0L)
-            activeSabrRef.get()?.updatePlaybackPosition(targetPos)
-            if (abs(exoPlayer.currentPosition - targetPos) > 400L) {
-                exoPlayer.seekTo(targetPos)
-            }
+        val exoPlayer = controller.exoPlayer
+        if (!shouldPlayVideo && abs(exoPlayer.playbackParameters.speed - 1f) > 0.01f) {
+            exoPlayer.setPlaybackSpeed(1f)
         }
         exoPlayer.playWhenReady = shouldPlayVideo
+        if (shouldPlayVideo &&
+            exoPlayer.playbackState == Player.STATE_READY &&
+            controller.isVideoReady &&
+            !controller.isVideoBuffering
+        ) {
+            val targetPos = latestAudioPositionProvider().coerceAtLeast(0L)
+            activeSabrRef.get()?.updatePlaybackPosition(targetPos)
+            if (abs(exoPlayer.currentPosition - targetPos) >= VIDEO_SYNC_HARD_SEEK_THRESHOLD_MS) {
+                controller.syncToSeek(targetPos)
+            }
+        }
     }
 
-    // Periodic drift correction loop keeping video tightly locked to audio clock
-    LaunchedEffect(stream, isSurfaceVisible, isLifecycleResumed) {
-        if (stream == null || !isSurfaceVisible || !isLifecycleResumed) return@LaunchedEffect
+    LaunchedEffect(stream, isAnySurfaceVisible, isLifecycleResumed) {
+        if (stream == null || !isAnySurfaceVisible || !isLifecycleResumed) return@LaunchedEffect
+        val exoPlayer = controller.exoPlayer
         while (isActive) {
-            delay(450L)
-            val audioPos = audioPositionProvider().coerceAtLeast(0L)
-            val sabrStream = activeSabrRef.get()
-            sabrStream?.updatePlaybackPosition(audioPos)
-            val videoPos = exoPlayer.currentPosition.coerceAtLeast(0L)
-            val videoDuration = exoPlayer.duration
-            val drift = abs(videoPos - audioPos)
-            if (drift > 400L && (videoDuration == C.TIME_UNSET || audioPos < videoDuration)) {
-                exoPlayer.seekTo(audioPos)
+            delay(300L)
+            val audioPos = latestAudioPositionProvider().coerceAtLeast(0L)
+            activeSabrRef.get()?.updatePlaybackPosition(audioPos)
+
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val action = computeVideoSyncAction(
+                audioPositionMs = audioPos,
+                videoPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                videoDurationMs = exoPlayer.duration,
+                isVideoReady = controller.isVideoReady && exoPlayer.playbackState == Player.STATE_READY,
+                isVideoBuffering = controller.isVideoBuffering,
+                isVideoPlaying = exoPlayer.isPlaying,
+                currentPlaybackSpeed = exoPlayer.playbackParameters.speed,
+                msSinceLastSeek = nowElapsed - controller.lastSyncSeekElapsedMs,
+                basePlaybackSpeed = latestBasePlaybackSpeedProvider(),
+            )
+            when (action) {
+                VideoSyncAction.None -> Unit
+                is VideoSyncAction.SetPlaybackSpeed -> exoPlayer.setPlaybackSpeed(action.speed)
+                is VideoSyncAction.SeekTo -> controller.syncToSeek(action.positionMs)
             }
+        }
+    }
+
+    return controller
+}
+
+/**
+ * Hardware-accelerated video surface backed by a shared [MusicVideoPlayerController].
+ * Attaches its [TextureView] dynamically while visible so orientation transitions stay glitch-free.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun MusicVideoSurface(
+    controller: MusicVideoPlayerController,
+    surfaceToken: String,
+    fallbackArtworkUrl: String?,
+    isSurfaceVisible: Boolean,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    isLoadingStream: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
+
+    val textureView = remember {
+        TextureView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            isClickable = false
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
+    }
+
+    val aspectRatioFrameLayout = remember {
+        AspectRatioFrameLayout(context).apply {
+            this.resizeMode = resizeMode
+            setBackgroundColor(AndroidColor.BLACK)
+            isEnabled = false
+            isClickable = false
+            isFocusable = false
+        }
+    }
+
+    LaunchedEffect(controller.exoPlayer, resizeMode) {
+        controller.exoPlayer.videoScalingMode = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+        } else {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        }
+    }
+
+    DisposableEffect(controller, surfaceToken, isSurfaceVisible, textureView) {
+        if (isSurfaceVisible) {
+            controller.attachSurface(surfaceToken, textureView)
+        }
+        onDispose {
+            controller.detachSurface(surfaceToken, textureView)
         }
     }
 
     val videoAlpha by animateFloatAsState(
-        targetValue = if (isVideoReady) 1f else 0f,
+        targetValue = if (controller.isVideoReady) 1f else 0f,
         animationSpec = tween(durationMillis = 260),
         label = "musicVideoAlpha",
     )
@@ -390,18 +585,23 @@ fun MusicVideoSurface(
         }
 
         AndroidView(
-            factory = { ctx ->
+            factory = {
                 aspectRatioFrameLayout.apply {
-                    isEnabled = false
-                    isClickable = false
-                    isFocusable = false
-                    if (childCount == 0) {
-                        val textureView = TextureView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                        }
+                    if (textureView.parent !== this) {
+                        (textureView.parent as? ViewGroup)?.removeView(textureView)
+                        removeAllViews()
                         addView(textureView)
-                        exoPlayer.setVideoTextureView(textureView)
                     }
+                    if (controller.videoAspectRatio > 0f) {
+                        setAspectRatio(controller.videoAspectRatio)
+                    }
+                }
+            },
+            update = { layout ->
+                layout.resizeMode = resizeMode
+                val ratio = controller.videoAspectRatio
+                if (ratio > 0f) {
+                    layout.setAspectRatio(ratio)
                 }
             },
             modifier = Modifier
@@ -409,7 +609,8 @@ fun MusicVideoSurface(
                 .alpha(videoAlpha),
         )
 
-        val showLoadingIndicator = isLoadingStream || (stream != null && (!isVideoReady || isVideoBuffering))
+        val showLoadingIndicator =
+            isLoadingStream || (controller.activeStream != null && (!controller.isVideoReady || controller.isVideoBuffering))
         val loadingLabel = stringResource(R.string.video_quality_loading)
         AnimatedVisibility(
             visible = showLoadingIndicator,
@@ -662,6 +863,7 @@ private class BoundedRangeVideoHttpDataSource(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FullscreenLandscapeVideoPlayer(
+    controller: MusicVideoPlayerController,
     mediaMetadata: MediaMetadata,
     activeStream: ResolvedVideoStream?,
     isLoadingStream: Boolean,
@@ -690,7 +892,6 @@ fun FullscreenLandscapeVideoPlayer(
     onSkipNext: () -> Unit,
     onOpenMoreMenu: () -> Unit,
     onOpenQualitySheet: () -> Unit,
-    onStreamError: () -> Unit,
     onExitFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -747,35 +948,74 @@ fun FullscreenLandscapeVideoPlayer(
         AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
 
+    val latestIsFillMode by rememberUpdatedState(isFillMode)
+    val latestPosition by rememberUpdatedState(position)
+    val latestDuration by rememberUpdatedState(duration)
+    val latestIsListenTogetherGuest by rememberUpdatedState(isListenTogetherGuest)
+    val latestOnSetFillMode by rememberUpdatedState(onSetFillMode)
+    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
             .testTag("fullscreen_landscape_video_player")
-            .pointerInput(isFillMode) {
-                detectTransformGestures { _, _, zoom, _ ->
-                    if (zoom > 1.08f && !isFillMode) {
-                        onSetFillMode(true)
-                        feedbackBadgeText = fillLabel
-                        feedbackTick++
-                    } else if (zoom < 0.92f && isFillMode) {
-                        onSetFillMode(false)
-                        feedbackBadgeText = fitLabel
-                        feedbackTick++
-                    }
+            .pointerInput(Unit) {
+                // Only handle multi-finger pinch zoom so 1-finger taps never lose or cancel on micro-movement.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var zoomAccumulator = 1f
+                    var pastSlop = false
+                    val touchSlop = viewConfiguration.touchSlop
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2) {
+                            val zoomChange = event.calculateZoom()
+                            val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                            if (centroidSize > 0f && zoomChange != 1f) {
+                                zoomAccumulator *= zoomChange
+                                if (!pastSlop && abs(1f - zoomAccumulator) * centroidSize > touchSlop) {
+                                    pastSlop = true
+                                }
+                                if (pastSlop) {
+                                    event.changes.forEach { it.consume() }
+                                    if (zoomAccumulator > 1.08f && !latestIsFillMode) {
+                                        latestOnSetFillMode(true)
+                                        feedbackBadgeText = fillLabel
+                                        feedbackTick++
+                                        zoomAccumulator = 1f
+                                    } else if (zoomAccumulator < 0.92f && latestIsFillMode) {
+                                        latestOnSetFillMode(false)
+                                        feedbackBadgeText = fitLabel
+                                        feedbackTick++
+                                        zoomAccumulator = 1f
+                                    }
+                                }
+                            }
+                        } else {
+                            zoomAccumulator = 1f
+                            pastSlop = false
+                        }
+                    } while (event.changes.any { it.pressed })
                 }
             }
-            .pointerInput(position, duration, isListenTogetherGuest) {
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
                         controlsVisible = !controlsVisible
                         interactionTick++
                     },
                     onDoubleTap = { offset ->
-                        if (isListenTogetherGuest || duration == C.TIME_UNSET || duration <= 0L) return@detectTapGestures
+                        val currentDuration = latestDuration
+                        if (latestIsListenTogetherGuest || currentDuration == C.TIME_UNSET || currentDuration <= 0L) {
+                            controlsVisible = !controlsVisible
+                            interactionTick++
+                            return@detectTapGestures
+                        }
                         val delta = if (offset.x < size.width / 2f) -10_000L else 10_000L
-                        val nextPos = (position + delta).coerceIn(0L, duration)
-                        onSeekTo(nextPos)
+                        val nextPos = (latestPosition + delta).coerceIn(0L, currentDuration)
+                        latestOnSeekTo(nextPos)
                         feedbackBadgeText = if (delta < 0) seekBackLabel else seekForwardLabel
                         feedbackTick++
                         interactionTick++
@@ -784,14 +1024,12 @@ fun FullscreenLandscapeVideoPlayer(
             },
     ) {
         MusicVideoSurface(
-            stream = activeStream,
+            controller = controller,
+            surfaceToken = "fullscreen",
             fallbackArtworkUrl = mediaMetadata.thumbnailUrl,
-            isAudioPlaying = isPlaying,
             isSurfaceVisible = true,
-            audioPositionProvider = { sliderPosition ?: position },
             resizeMode = resizeMode,
             isLoadingStream = isLoadingStream,
-            onStreamError = onStreamError,
             modifier = Modifier.fillMaxSize(),
         )
 
