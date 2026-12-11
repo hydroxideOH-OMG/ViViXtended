@@ -1015,7 +1015,12 @@ fun BottomSheetPlayer(
     val videoQualityWifi by rememberEnumPreference(VideoQualityWifiKey, defaultValue = VideoQuality.AUTO)
     val videoQualityMobile by rememberEnumPreference(VideoQualityMobileKey, defaultValue = VideoQuality.Q_480P)
 
-    var currentFormatMode by remember { mutableStateOf(MediaFormatMode.SONG) }
+    var currentFormatMode by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver(
+            save = { it.name },
+            restore = { MediaFormatMode.valueOf(it) },
+        ),
+    ) { mutableStateOf(MediaFormatMode.SONG) }
     var matchingTargetMode by remember { mutableStateOf<MediaFormatMode?>(null) }
     var manualPickerTargetMode by remember { mutableStateOf<MediaFormatMode?>(null) }
     var resolvedVideoStreamSet by remember { mutableStateOf<ResolvedVideoStreamSet?>(null) }
@@ -1023,9 +1028,10 @@ fun BottomSheetPlayer(
     var sessionQualityOverride by remember(mediaMetadata?.id) { mutableStateOf<VideoQuality?>(null) }
     var showVideoQualitySheet by remember { mutableStateOf(false) }
     var isVideoFillMode by remember { mutableStateOf(false) }
-    var requestedVideoFullscreen by remember { mutableStateOf(false) }
-    var dismissedAutoLandscapeForTrackId by remember(mediaMetadata?.id) { mutableStateOf(false) }
+    var requestedVideoFullscreen by rememberSaveable { mutableStateOf(false) }
+    var dismissedAutoLandscapeForTrackId by rememberSaveable(mediaMetadata?.id) { mutableStateOf(false) }
     var videoStreamRetryCount by remember(mediaMetadata?.id) { mutableIntStateOf(0) }
+    var lastVideoErrorToastKey by remember { mutableStateOf<String?>(null) }
 
     val isAudioVideoFeatureEnabled = useNewPlayerDesign && audioVideoSwitchEnabled
     val isVideoModeActive = isAudioVideoFeatureEnabled && currentFormatMode == MediaFormatMode.VIDEO
@@ -1035,14 +1041,21 @@ fun BottomSheetPlayer(
         mediaMetadata != null &&
         (requestedVideoFullscreen || (isLandscapeOrientation && !dismissedAutoLandscapeForTrackId))
 
+    val isOnWifiForVideo = remember(mediaMetadata?.id, isVideoModeActive, videoStreamRetryCount, effectiveIsPlaying) {
+        VideoStreamResolver.isOnWifi(context)
+    }
+    val effectiveVideoQualityPreference = sessionQualityOverride
+        ?: if (isOnWifiForVideo) videoQualityWifi else videoQualityMobile
+    val targetVideoHeight = effectiveVideoQualityPreference.height ?: if (isOnWifiForVideo) 1080 else 480
+
     LaunchedEffect(isLandscapeOrientation) {
         if (!isLandscapeOrientation) {
             dismissedAutoLandscapeForTrackId = false
         }
     }
 
-    LaunchedEffect(state.isExpanded, isVideoModeActive) {
-        if (!state.isExpanded || !isVideoModeActive) {
+    LaunchedEffect(state.isExpanded, state.isCollapsed, state.isDismissed, isVideoModeActive) {
+        if (!isVideoModeActive || state.isCollapsed || state.isDismissed) {
             requestedVideoFullscreen = false
             showVideoQualitySheet = false
         }
@@ -1061,7 +1074,7 @@ fun BottomSheetPlayer(
         currentFormatMode = knownMode ?: if (meta.isVideoSong) MediaFormatMode.VIDEO else MediaFormatMode.SONG
     }
 
-    LaunchedEffect(mediaMetadata?.id, isVideoModeActive, state.isExpanded, videoStreamRetryCount) {
+    LaunchedEffect(mediaMetadata?.id, isVideoModeActive, state.isExpanded, videoStreamRetryCount, targetVideoHeight) {
         val meta = mediaMetadata
         if (!isVideoModeActive || !state.isExpanded || meta == null) {
             if (!isVideoModeActive) {
@@ -1070,27 +1083,31 @@ fun BottomSheetPlayer(
             }
             return@LaunchedEffect
         }
+        if (resolvedVideoStreamSet?.videoId != meta.id) {
+            resolvedVideoStreamSet = null
+        }
         isLoadingVideoStream = true
         val fetched = VideoStreamResolver.resolveStreams(
             videoId = meta.id,
+            preferredMaxHeight = targetVideoHeight,
             forceRefresh = videoStreamRetryCount > 0,
         ).getOrNull()
         resolvedVideoStreamSet = fetched
         isLoadingVideoStream = false
-        if (fetched == null && videoStreamRetryCount > 0) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.audio_video_stream_error),
-                Toast.LENGTH_SHORT,
-            ).show()
+        if (fetched != null) {
+            lastVideoErrorToastKey = null
+        } else {
+            val errorKey = "${meta.id}:$videoStreamRetryCount:$targetVideoHeight"
+            if (lastVideoErrorToastKey != errorKey) {
+                lastVideoErrorToastKey = errorKey
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.audio_video_stream_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
-
-    val isOnWifiForVideo = remember(mediaMetadata?.id, isVideoModeActive, videoStreamRetryCount) {
-        VideoStreamResolver.isOnWifi(context)
-    }
-    val effectiveVideoQualityPreference = sessionQualityOverride
-        ?: if (isOnWifiForVideo) videoQualityWifi else videoQualityMobile
     val activeVideoStream = remember(resolvedVideoStreamSet, effectiveVideoQualityPreference, isOnWifiForVideo) {
         resolvedVideoStreamSet?.let { streamSet ->
             VideoStreamResolver.selectStream(
@@ -1199,9 +1216,9 @@ fun BottomSheetPlayer(
         }
     }
 
-    DisposableEffect(requestedVideoFullscreen, isVideoModeActive, state.isExpanded) {
+    DisposableEffect(requestedVideoFullscreen, isVideoModeActive, state.isExpanded, state.isCollapsed, state.isDismissed) {
         val activity = context as? Activity
-        if (requestedVideoFullscreen && isVideoModeActive && state.isExpanded) {
+        if (requestedVideoFullscreen && isVideoModeActive && state.isExpanded && !state.isCollapsed && !state.isDismissed) {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -3833,7 +3850,7 @@ fun BottomSheetPlayer(
                                                 modifier = Modifier
                                                     .align(Alignment.BottomEnd)
                                                     .padding(10.dp)
-                                                    .size(44.dp)
+                                                    .size(48.dp)
                                                     .testTag("portrait_video_fullscreen_button"),
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {

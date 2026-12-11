@@ -143,6 +143,15 @@ class NewPipeUtils(
         }
 }
 
+data class NewPipeVideoStream(
+    val height: Int,
+    val fps: Int,
+    val bitrate: Int,
+    val mimeType: String,
+    val url: String,
+    val isVideoOnly: Boolean,
+)
+
 object NewPipeExtractor {
     private var newPipeDownloader: NewPipeDownloaderImpl? = null
     private var newPipeUtils: NewPipeUtils? = null
@@ -186,6 +195,34 @@ object NewPipeExtractor {
             }
         } catch (e: Exception) {
             // Don't print stack trace - caller handles errors
+            emptyList()
+        }
+    }
+
+    fun getVideoStreams(videoId: String): List<NewPipeVideoStream> {
+        init()
+        return try {
+            val streamInfo = StreamInfo.getInfo(
+                NewPipe.getService(0),
+                "https://www.youtube.com/watch?v=$videoId"
+            )
+            val all = streamInfo.videoOnlyStreams.map { it to true } + streamInfo.videoStreams.map { it to false }
+            all.mapNotNull { (stream, isVideoOnly) ->
+                val url = stream.content.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val height = stream.height.takeIf { it > 0 }
+                    ?: Regex("""(\d{3,4})p""").find(stream.getResolution())?.groupValues?.get(1)?.toIntOrNull()
+                    ?: return@mapNotNull null
+                val mime = stream.format?.mimeType ?: "video/mp4"
+                NewPipeVideoStream(
+                    height = height,
+                    fps = stream.fps.takeIf { it > 0 } ?: 30,
+                    bitrate = stream.bitrate.coerceAtLeast(0),
+                    mimeType = mime,
+                    url = url,
+                    isVideoOnly = isVideoOnly,
+                )
+            }
+        } catch (_: Exception) {
             emptyList()
         }
     }

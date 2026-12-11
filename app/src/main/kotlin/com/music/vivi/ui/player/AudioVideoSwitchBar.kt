@@ -29,11 +29,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -217,11 +219,19 @@ private fun ExpandingModePill(
             horizontalArrangement = Arrangement.Center,
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
-                    color = contentColor,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(18.dp),
-                )
+                if (reducedMotion) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(contentColor.copy(alpha = 0.85f)),
+                    )
+                } else {
+                    LoadingIndicator(
+                        color = contentColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             } else {
                 Icon(
                     painter = painterResource(iconRes),

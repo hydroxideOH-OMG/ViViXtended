@@ -7,6 +7,7 @@ package com.music.vivi.ui.player
 
 import android.app.Activity
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.view.TextureView
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -39,17 +40,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +75,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,10 +89,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -116,9 +128,11 @@ import kotlin.math.abs
 
 /**
  * Hardware-accelerated muted ExoPlayer + TextureView video surface synchronized
- * to MusicService's primary audio clock. Supports Fit / Fill framing and instant
- * quality hot-swapping without interrupting audio playback.
+ * to MusicService's primary audio clock. Supports Fit / Fill framing, bounded HTTP range
+ * chunking for CDN compatibility, HLS manifests, and instant quality hot-swapping.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun MusicVideoSurface(
     stream: ResolvedVideoStream?,
@@ -133,9 +147,12 @@ fun MusicVideoSurface(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val motionScheme = MaterialTheme.motionScheme
+    val reducedMotion = rememberReducedMotion()
     var isLifecycleResumed by remember { mutableStateOf(true) }
     var isVideoReady by remember(stream?.url) { mutableStateOf(false) }
     var isVideoBuffering by remember(stream?.url) { mutableStateOf(false) }
+    val latestStream by rememberUpdatedState(stream)
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -149,15 +166,14 @@ fun MusicVideoSurface(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val httpDataSourceFactory = remember {
-        DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
+    val dataSourceFactory = remember {
+        DataSource.Factory {
+            BoundedRangeVideoHttpDataSource { latestStream }
+        }
     }
 
     val exoPlayer = remember {
-        val mediaSourceFactory = DefaultMediaSourceFactory(httpDataSourceFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(
@@ -224,7 +240,7 @@ fun MusicVideoSurface(
     // Load or hot-swap video stream at the current audio timestamp
     LaunchedEffect(stream?.url) {
         val targetStream = stream
-        if (targetStream == null) {
+        if (targetStream == null || targetStream.url.isBlank()) {
             isVideoReady = false
             isVideoBuffering = false
             exoPlayer.stop()
@@ -234,14 +250,18 @@ fun MusicVideoSurface(
 
         isVideoReady = false
         isVideoBuffering = true
-        httpDataSourceFactory.setDefaultRequestProperties(targetStream.headers)
-        targetStream.headers["User-Agent"]?.let { ua ->
-            httpDataSourceFactory.setUserAgent(ua)
-        }
 
         val startPosMs = audioPositionProvider().coerceAtLeast(0L)
         val mediaItem = MediaItem.Builder()
             .setUri(targetStream.url)
+            .apply {
+                if (targetStream.isHls ||
+                    targetStream.mimeType.contains("mpegurl", ignoreCase = true) ||
+                    targetStream.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                ) {
+                    setMimeType(MimeTypes.APPLICATION_M3U8)
+                }
+            }
             .build()
         exoPlayer.setMediaItem(mediaItem, startPosMs)
         exoPlayer.prepare()
@@ -315,20 +335,245 @@ fun MusicVideoSurface(
                 .alpha(videoAlpha),
         )
 
-        if (isLoadingStream || (stream != null && (!isVideoReady || isVideoBuffering))) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.52f),
-                shape = CircleShape,
-            ) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    strokeWidth = 2.5.dp,
+        val showLoadingIndicator = isLoadingStream || (stream != null && (!isVideoReady || isVideoBuffering))
+        val loadingLabel = stringResource(R.string.video_quality_loading)
+        AnimatedVisibility(
+            visible = showLoadingIndicator,
+            enter = fadeIn(motionScheme.fastEffectsSpec()),
+            exit = fadeOut(motionScheme.fastEffectsSpec()),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .testTag("music_video_loading_indicator"),
+        ) {
+            if (reducedMotion) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
                     modifier = Modifier
-                        .padding(10.dp)
-                        .size(24.dp),
+                        .size(48.dp)
+                        .semantics { contentDescription = loadingLabel },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_music_video),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            } else {
+                ContainedLoadingIndicator(
+                    modifier = Modifier.semantics { contentDescription = loadingLabel },
                 )
             }
         }
+    }
+}
+
+/**
+ * HTTP [DataSource] that splits open-ended requests into bounded byte-range requests
+ * whenever the selected stream requires chunked ranges (e.g. iOS / Android VR CDN URLs)
+ * to prevent HTTP 403 rejections while seamlessly serving arbitrary seeks.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+private class BoundedRangeVideoHttpDataSource(
+    private val streamProvider: () -> ResolvedVideoStream?,
+) : BaseDataSource(/* isNetwork = */ true) {
+
+    private var innerSource: DefaultHttpDataSource? = null
+    private var outerSpec: DataSpec? = null
+    private var boundedMode = false
+    private var chunkSizeBytes = DEFAULT_CHUNK_BYTES
+    private var requestHeaders: Map<String, String> = emptyMap()
+    private var currentPosition = 0L
+    private var remainingRequested = C.LENGTH_UNSET.toLong()
+    private var totalContentLength = C.LENGTH_UNSET.toLong()
+    private var chunkRemaining = 0L
+    private var chunkOpen = false
+
+    override fun open(dataSpec: DataSpec): Long {
+        outerSpec = dataSpec
+        val activeStream = streamProvider()
+        requestHeaders = activeStream?.headers.orEmpty()
+        boundedMode = activeStream != null &&
+            !activeStream.isHls &&
+            (activeStream.requireBoundedRange || activeStream.useRangeChunks)
+        chunkSizeBytes = activeStream?.rangeChunkSizeBytes
+            ?.takeIf { it > 0L }
+            ?.coerceIn(256L * 1024L, 1024L * 1024L)
+            ?: DEFAULT_CHUNK_BYTES
+        currentPosition = dataSpec.position
+        remainingRequested = dataSpec.length
+        totalContentLength = activeStream?.contentLengthBytes?.takeIf { it > 0L } ?: C.LENGTH_UNSET.toLong()
+        chunkRemaining = 0L
+        chunkOpen = false
+
+        transferInitializing(dataSpec)
+
+        if (!boundedMode) {
+            val delegate = createDelegate().also { innerSource = it }
+            val specWithHeaders = applyHeaders(dataSpec, dataSpec.position, dataSpec.length)
+            val opened = delegate.open(specWithHeaders)
+            chunkOpen = true
+            transferStarted(dataSpec)
+            return opened
+        }
+
+        val hasFirstChunk = openNextChunk()
+        transferStarted(dataSpec)
+        if (!hasFirstChunk) return 0L
+        if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
+            return if (totalContentLength != C.LENGTH_UNSET.toLong()) {
+                minOf(dataSpec.length, (totalContentLength - dataSpec.position).coerceAtLeast(0L))
+            } else {
+                dataSpec.length
+            }
+        }
+        return if (totalContentLength != C.LENGTH_UNSET.toLong()) {
+            (totalContentLength - dataSpec.position).coerceAtLeast(0L)
+        } else {
+            C.LENGTH_UNSET.toLong()
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        if (!boundedMode) {
+            val read = innerSource?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
+            if (read > 0) bytesTransferred(read)
+            return read
+        }
+
+        if (remainingRequested == 0L) return C.RESULT_END_OF_INPUT
+
+        while (true) {
+            if (!chunkOpen || chunkRemaining == 0L) {
+                closeInnerChunk()
+                if (!openNextChunk()) return C.RESULT_END_OF_INPUT
+            }
+
+            val maxToRead = buildList {
+                add(length.toLong())
+                if (chunkRemaining > 0L) add(chunkRemaining)
+                if (remainingRequested > 0L) add(remainingRequested)
+            }.min().toInt()
+            if (maxToRead <= 0) return C.RESULT_END_OF_INPUT
+
+            val read = innerSource?.read(buffer, offset, maxToRead) ?: C.RESULT_END_OF_INPUT
+            if (read == C.RESULT_END_OF_INPUT) {
+                closeInnerChunk()
+                if (totalContentLength != C.LENGTH_UNSET.toLong() && currentPosition < totalContentLength) {
+                    continue
+                }
+                return C.RESULT_END_OF_INPUT
+            }
+
+            currentPosition += read
+            if (chunkRemaining > 0L) {
+                chunkRemaining = (chunkRemaining - read).coerceAtLeast(0L)
+            }
+            if (remainingRequested > 0L) {
+                remainingRequested = (remainingRequested - read).coerceAtLeast(0L)
+            }
+            bytesTransferred(read)
+            return read
+        }
+    }
+
+    override fun getUri(): Uri? = innerSource?.uri ?: outerSpec?.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> = innerSource?.responseHeaders ?: emptyMap()
+
+    override fun close() {
+        val wasStarted = outerSpec != null
+        outerSpec = null
+        closeInnerChunk()
+        innerSource = null
+        if (wasStarted) {
+            transferEnded()
+        }
+    }
+
+    private fun openNextChunk(): Boolean {
+        val base = outerSpec ?: return false
+        if (remainingRequested == 0L) return false
+        if (totalContentLength != C.LENGTH_UNSET.toLong() && currentPosition >= totalContentLength) return false
+
+        var desired = if (remainingRequested == C.LENGTH_UNSET.toLong()) {
+            chunkSizeBytes
+        } else {
+            minOf(remainingRequested, chunkSizeBytes)
+        }
+        if (totalContentLength != C.LENGTH_UNSET.toLong()) {
+            desired = minOf(desired, totalContentLength - currentPosition)
+        }
+        if (desired <= 0L) return false
+
+        val delegate = innerSource ?: createDelegate().also { innerSource = it }
+        val chunkSpec = applyHeaders(base, currentPosition, desired)
+        val opened = try {
+            delegate.open(chunkSpec)
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            if (e.responseCode == 416) return false
+            throw e
+        }
+
+        if (totalContentLength == C.LENGTH_UNSET.toLong()) {
+            val contentRange = delegate.responseHeaders["Content-Range"]?.firstOrNull()
+                ?: delegate.responseHeaders["content-range"]?.firstOrNull()
+            val parsedTotal = contentRange?.substringAfter('/')?.trim()?.toLongOrNull()
+            if (parsedTotal != null && parsedTotal > 0L) {
+                totalContentLength = parsedTotal
+            }
+        }
+
+        chunkOpen = true
+        chunkRemaining = when {
+            opened != C.LENGTH_UNSET.toLong() -> opened
+            else -> desired
+        }
+        if (opened != C.LENGTH_UNSET.toLong() && opened < desired && totalContentLength == C.LENGTH_UNSET.toLong()) {
+            totalContentLength = currentPosition + opened
+        }
+        return true
+    }
+
+    private fun closeInnerChunk() {
+        if (chunkOpen) {
+            runCatching { innerSource?.close() }
+            chunkOpen = false
+        }
+        chunkRemaining = 0L
+    }
+
+    private fun applyHeaders(spec: DataSpec, position: Long, length: Long): DataSpec {
+        val combined = buildMap<String, String> {
+            putAll(spec.httpRequestHeaders)
+            putAll(requestHeaders)
+        }
+        return spec.buildUpon()
+            .setPosition(position)
+            .setLength(length)
+            .setHttpRequestHeaders(combined)
+            .build()
+    }
+
+    private fun createDelegate(): DefaultHttpDataSource =
+        DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
+            .apply {
+                requestHeaders["User-Agent"]?.let { setUserAgent(it) }
+                if (requestHeaders.isNotEmpty()) {
+                    setDefaultRequestProperties(requestHeaders)
+                }
+            }
+            .createDataSource()
+
+    private companion object {
+        private const val DEFAULT_CHUNK_BYTES = 512L * 1024L
     }
 }
 
