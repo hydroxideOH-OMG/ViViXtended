@@ -1304,6 +1304,18 @@ fun BottomSheetPlayer(
         }
     }
 
+    val videoPlayerController = if (isVideoModeActive) {
+        rememberMusicVideoPlayerController(
+            stream = activeVideoStream,
+            isAudioPlaying = effectiveIsPlaying,
+            isAnySurfaceVisible = state.isExpanded && (showFullscreenVideo || (!showInlineLyrics && !isFullScreen)),
+            audioPositionProvider = { if (isCasting) castPosition else playerConnection.player.currentPosition },
+            basePlaybackSpeedProvider = { if (isCasting) 1f else playerConnection.player.playbackParameters.speed },
+            onStreamError = handleVideoStreamError,
+        )
+    } else {
+        null
+    }
 
     val dismissedBound = QueuePeekHeight + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
 
@@ -3818,7 +3830,7 @@ fun BottomSheetPlayer(
                                         showLyrics = showLyrics,
                                         positionProvider = { sliderPosition ?: effectivePosition }
                                     )
-                                } else if (isVideoModeActive) {
+                                } else if (isVideoModeActive && videoPlayerController != null) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
@@ -3839,14 +3851,12 @@ fun BottomSheetPlayer(
                                                 .background(Color.Black),
                                         ) {
                                             MusicVideoSurface(
-                                                stream = activeVideoStream,
+                                                controller = videoPlayerController,
+                                                surfaceToken = "portrait",
                                                 fallbackArtworkUrl = mediaMetadata?.thumbnailUrl ?: currentSong?.song?.thumbnailUrl,
-                                                isAudioPlaying = effectiveIsPlaying,
                                                 isSurfaceVisible = state.isExpanded && !showFullscreenVideo && !showLyrics,
-                                                audioPositionProvider = { sliderPosition ?: effectivePosition },
                                                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
                                                 isLoadingStream = isLoadingVideoStream,
-                                                onStreamError = handleVideoStreamError,
                                                 modifier = Modifier.fillMaxSize(),
                                             )
 
@@ -4521,7 +4531,7 @@ fun BottomSheetPlayer(
         }
 
         AnimatedVisibility(
-            visible = showFullscreenVideo,
+            visible = showFullscreenVideo && videoPlayerController != null,
             enter = fadeIn(motionScheme.defaultEffectsSpec()),
             exit = fadeOut(motionScheme.fastEffectsSpec()),
             modifier = Modifier
@@ -4529,76 +4539,79 @@ fun BottomSheetPlayer(
                 .zIndex(10f),
         ) {
             mediaMetadata?.let { meta ->
-                FullscreenLandscapeVideoPlayer(
-                    mediaMetadata = meta,
-                    activeStream = activeVideoStream,
-                    isLoadingStream = isLoadingVideoStream,
-                    isFillMode = isVideoFillMode,
-                    onSetFillMode = { isVideoFillMode = it },
-                    currentMode = currentFormatMode,
-                    loadingMode = matchingTargetMode,
-                    onSelectMode = { mode -> requestFormatSwitch(mode, false) },
-                    onLongPressMode = { mode -> requestFormatSwitch(mode, true) },
-                    isPlaying = effectiveIsPlaying,
-                    canSkipPrevious = canSkipPrevious,
-                    canSkipNext = canSkipNext,
-                    isListenTogetherGuest = isListenTogetherGuest,
-                    position = effectivePosition,
-                    duration = duration,
-                    sliderPosition = sliderPosition,
-                    onSliderPositionChange = { sliderPosition = it },
-                    onSeekTo = { targetMs ->
-                        if (isCasting) {
-                            castHandler?.seekTo(targetMs)
-                            lastManualSeekTime = System.currentTimeMillis()
-                            position = targetMs
-                        } else {
-                            playerConnection.player.seekTo(targetMs)
-                            position = targetMs
-                        }
-                        sliderPosition = null
-                    },
-                    sliderStyle = sliderStyle,
-                    squigglySlider = squigglySlider,
-                    sliderThickness = sliderThickness,
-                    accentContainerColor = textButtonColor,
-                    accentContentColor = iconButtonColor,
-                    onTogglePlayPause = {
-                        if (isCasting) {
-                            if (castIsPlaying) castHandler?.pause() else castHandler?.play()
-                        } else {
-                            playerConnection.player.togglePlayPause()
-                        }
-                    },
-                    onSkipPrevious = playerConnection::seekToPrevious,
-                    onSkipNext = playerConnection::seekToNext,
-                    onOpenMoreMenu = {
-                        menuState.show {
-                            PlayerMenu(
-                                mediaMetadata = meta,
-                                navController = navController,
-                                playerBottomSheetState = state,
-                                onShowDetailsDialog = {
-                                    bottomSheetPageState.show {
-                                        ShowMediaInfo(meta.id)
-                                    }
-                                },
-                                isVideoMode = true,
-                                videoQualityLabel = activeVideoQualityLabel,
-                                onSelectVideoQuality = { showVideoQualitySheet = true },
-                                onDismiss = menuState::dismiss,
-                            )
-                        }
-                    },
-                    onOpenQualitySheet = { showVideoQualitySheet = true },
-                    onStreamError = handleVideoStreamError,
-                    onExitFullscreen = {
-                        requestedVideoFullscreen = false
-                        dismissedAutoLandscapeForTrackId = true
-                        (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                videoPlayerController?.let { controller ->
+                    FullscreenLandscapeVideoPlayer(
+                        controller = controller,
+                        mediaMetadata = meta,
+                        activeStream = activeVideoStream,
+                        isLoadingStream = isLoadingVideoStream,
+                        isFillMode = isVideoFillMode,
+                        onSetFillMode = { isVideoFillMode = it },
+                        currentMode = currentFormatMode,
+                        loadingMode = matchingTargetMode,
+                        onSelectMode = { mode -> requestFormatSwitch(mode, false) },
+                        onLongPressMode = { mode -> requestFormatSwitch(mode, true) },
+                        isPlaying = effectiveIsPlaying,
+                        canSkipPrevious = canSkipPrevious,
+                        canSkipNext = canSkipNext,
+                        isListenTogetherGuest = isListenTogetherGuest,
+                        position = effectivePosition,
+                        duration = duration,
+                        sliderPosition = sliderPosition,
+                        onSliderPositionChange = { sliderPosition = it },
+                        onSeekTo = { targetMs ->
+                            if (isCasting) {
+                                castHandler?.seekTo(targetMs)
+                                lastManualSeekTime = System.currentTimeMillis()
+                                position = targetMs
+                            } else {
+                                playerConnection.player.seekTo(targetMs)
+                                position = targetMs
+                            }
+                            controller.syncToSeek(targetMs)
+                            sliderPosition = null
+                        },
+                        sliderStyle = sliderStyle,
+                        squigglySlider = squigglySlider,
+                        sliderThickness = sliderThickness,
+                        accentContainerColor = textButtonColor,
+                        accentContentColor = iconButtonColor,
+                        onTogglePlayPause = {
+                            if (isCasting) {
+                                if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                            } else {
+                                playerConnection.player.togglePlayPause()
+                            }
+                        },
+                        onSkipPrevious = playerConnection::seekToPrevious,
+                        onSkipNext = playerConnection::seekToNext,
+                        onOpenMoreMenu = {
+                            menuState.show {
+                                PlayerMenu(
+                                    mediaMetadata = meta,
+                                    navController = navController,
+                                    playerBottomSheetState = state,
+                                    onShowDetailsDialog = {
+                                        bottomSheetPageState.show {
+                                            ShowMediaInfo(meta.id)
+                                        }
+                                    },
+                                    isVideoMode = true,
+                                    videoQualityLabel = activeVideoQualityLabel,
+                                    onSelectVideoQuality = { showVideoQualitySheet = true },
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        onOpenQualitySheet = { showVideoQualitySheet = true },
+                        onExitFullscreen = {
+                            requestedVideoFullscreen = false
+                            dismissedAutoLandscapeForTrackId = true
+                            (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
