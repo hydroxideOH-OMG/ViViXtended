@@ -150,7 +150,7 @@ constructor(
                         if (provider.isEnabled(context)) {
                             launch {
                                 try {
-                                    withTimeoutOrNull(3500L) {
+                                    withTimeoutOrNull(5000L) {
                                         val isrcResult = if (provider.name == "LrcRed" && !resolvedIsrc.isNullOrBlank()) {
                                             LrcRedLyricsProvider.getLyricsByIsrc(resolvedIsrc)
                                         } else null
@@ -228,7 +228,10 @@ constructor(
                                         bestIndex = index
                                     }
                                     if (index == 0) break
-                                    deadline = minOf(deadline, System.currentTimeMillis() + 400L)
+                                    deadline = minOf(
+                                        deadline,
+                                        System.currentTimeMillis() + if (bestIndex == 0) 400L else 2000L,
+                                    )
                                 } else if (syncType == LyricsUtils.SyncType.LINE) {
                                     val isBetter = bestSyncType == LyricsUtils.SyncType.NONE ||
                                         (bestSyncType == LyricsUtils.SyncType.LINE && index < bestIndex)
@@ -251,7 +254,7 @@ constructor(
                                         bestProvider = providerName
                                         bestSyncType = syncType
                                         bestIndex = index
-                                        deadline = minOf(deadline, System.currentTimeMillis() + 1200L)
+                                        deadline = minOf(deadline, System.currentTimeMillis() + 2200L)
                                     } else if (bestSyncType == LyricsUtils.SyncType.NONE && index < bestIndex) {
                                         bestLyrics = lyrics
                                         bestProvider = providerName

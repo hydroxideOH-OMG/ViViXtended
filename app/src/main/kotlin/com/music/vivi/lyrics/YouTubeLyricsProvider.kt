@@ -25,24 +25,5 @@ object YouTubeLyricsProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<String> =
-        runCatching {
-            val rawSynced = try {
-                YouTube.syncedLyrics(id).getOrNull()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (!rawSynced.isNullOrBlank()) {
-                return@runCatching rawSynced
-            }
-
-            val nextResult = YouTube.next(WatchEndpoint(videoId = id)).getOrThrow()
-            YouTube
-                .lyrics(
-                    endpoint = nextResult.lyricsEndpoint
-                        ?: throw IllegalStateException("Lyrics endpoint not found"),
-                ).getOrThrow() ?: throw IllegalStateException("Lyrics unavailable")
-        }
+    ): Result<String> = com.music.vivi.utils.InnerTubeXPlayer.getYouTubeMusicLyrics(id)
 }

@@ -25,6 +25,11 @@ import com.metrolist.innertubex.extraction.TokenProviderCapabilities
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
+import com.metrolist.innertubex.lyrics
+import com.metrolist.innertubex.syncedLyrics
+import com.metrolist.innertubex.watchQueue
+import com.music.innertube.utils.TimedLyricLine
+import com.music.innertube.utils.YouTubeLyricsExtractor
 import com.music.innertube.models.IpVersion
 import com.music.vivi.constants.AudioQuality
 import com.music.vivi.utils.potoken.PoTokenGenerator
@@ -128,16 +133,22 @@ object InnerTubeXPlayer {
         if (applicationContext == null) applicationContext = context.applicationContext
     }
 
-    suspend fun prewarm() {
+    private fun syncSessionContext() {
         val youtube = com.music.innertube.YouTube
         innerTubeX.cookie = youtube.cookie
         innerTubeX.visitorData = youtube.visitorData
+        innerTubeX.dataSyncId = youtube.dataSyncId
+        innerTubeX.useLoginForBrowse = youtube.useLoginForBrowse
         innerTubeX.locale = com.metrolist.innertubex.models.YouTubeLocale(
             gl = youtube.locale.gl,
-            hl = youtube.locale.hl
+            hl = youtube.locale.hl,
         )
+    }
+
+    suspend fun prewarm() {
+        syncSessionContext()
         bundle().extractor.prewarm()
-        tokenProvider.prewarm(youtube.cookie)
+        tokenProvider.prewarm(com.music.innertube.YouTube.cookie)
     }
 
     suspend fun playerResponseForPlayback(
@@ -150,13 +161,8 @@ object InnerTubeXPlayer {
     ): Result<PlaybackData> =
         try {
             // 🔥 Inject YouTube auth & network context before extraction
+            syncSessionContext()
             val youtube = com.music.innertube.YouTube
-            innerTubeX.cookie = youtube.cookie
-            innerTubeX.visitorData = youtube.visitorData
-            innerTubeX.locale = com.metrolist.innertubex.models.YouTubeLocale(
-                gl = youtube.locale.gl,
-                hl = youtube.locale.hl
-            )
 
             val isHighQualityWanted = audioQuality != AudioQuality.LOW
             val isUserLoggedIn = !youtube.cookie.isNullOrBlank()
@@ -248,6 +254,188 @@ object InnerTubeXPlayer {
         } catch (error: Exception) {
             Result.failure(error)
         }
+
+    data class VideoPlaybackData(
+        val videoUrl: String,
+        val headers: Map<String, String>,
+        val videoWidth: Int?,
+        val videoHeight: Int?,
+        val videoMimeType: String,
+        val videoBitrate: Int,
+        val availableVideoHeights: List<Int>,
+        val expiresInSeconds: Int,
+        val clientName: String,
+        val requireBoundedRange: Boolean,
+        val useRangeChunks: Boolean,
+        val rangeChunkSizeBytes: Long,
+        val contentLengthBytes: Long?,
+        val isHls: Boolean,
+    )
+
+    suspend fun extractVideoStream(
+        videoId: String,
+        maxVideoHeight: Int? = 1080,
+    ): Result<VideoPlaybackData> =
+        try {
+            syncSessionContext()
+            val hints = ContentHints(
+                wantVideo = true,
+                maxVideoHeight = maxVideoHeight,
+            ).withStreamCapabilities(
+                allowHls = true,
+                allowSabr = false,
+                allowBoundedRange = true,
+            )
+            val stream = requireNotNull(
+                bundle().extractor.extract(
+                    videoId = videoId,
+                    hints = hints,
+                    audioQuality = InnerTubeXAudioQuality.AUTO,
+                    clientPlaybackNonce = generateClientPlaybackNonce(),
+                )
+            ) { "InnerTubeX returned no playable stream for video=$videoId" }
+
+            val resolvedVideoUrl = stream.videoUrl?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("InnerTubeX did not return a video stream for $videoId (client=${stream.clientName})")
+            val rawMime = stream.videoMimeType ?: stream.mimeType ?: "video/mp4"
+            val fullMime = stream.videoCodecs?.takeIf { it.isNotBlank() }?.let { codecs ->
+                if (rawMime.contains("codecs=", ignoreCase = true)) rawMime else "$rawMime; codecs=\"$codecs\""
+            } ?: rawMime
+            val isHls = rawMime.contains("mpegurl", ignoreCase = true) ||
+                resolvedVideoUrl.contains("/hls_playlist/", ignoreCase = true) ||
+                resolvedVideoUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+            val expiresSec = stream.expiresAt
+                ?.let { ((it.toEpochMilliseconds() - Clock.System.now().toEpochMilliseconds()) / 1000L).toInt() }
+                ?.coerceAtLeast(120)
+                ?: DEFAULT_STREAM_TTL_SECONDS
+
+            Result.success(
+                VideoPlaybackData(
+                    videoUrl = resolvedVideoUrl,
+                    headers = stream.headers,
+                    videoWidth = stream.videoWidth,
+                    videoHeight = stream.videoHeight,
+                    videoMimeType = fullMime,
+                    videoBitrate = stream.videoBitrate ?: 0,
+                    availableVideoHeights = stream.availableVideoHeights,
+                    expiresInSeconds = expiresSec,
+                    clientName = stream.clientName,
+                    requireBoundedRange = stream.requireBoundedRange,
+                    useRangeChunks = stream.useRangeChunks,
+                    rangeChunkSizeBytes = stream.rangeChunkSizeBytes,
+                    contentLengthBytes = stream.videoContentLengthBytes,
+                    isHls = isHls,
+                )
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: StreamResolveException) {
+            val cause = error.cause
+            Result.failure(
+                if (error.reason == StreamResolveException.Reason.NETWORK && cause != null) {
+                    cause
+                } else {
+                    error
+                },
+            )
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+    /**
+     * Fetches synced LRC (or plain fallback) lyrics from YouTube Music via `innertubex`.
+     * Uses an isolated visitor-free session whenever web session state hides `IOS_MUSIC` timed lines.
+     */
+    suspend fun getYouTubeMusicLyrics(videoId: String): Result<String> =
+        try {
+            syncSessionContext()
+            val resolved = fetchYouTubeMusicLyricsForId(videoId)
+                ?: applicationContext
+                    ?.let { AudioVideoMatchCache.getCounterpart(it, videoId, MediaFormatMode.SONG)?.id }
+                    ?.takeIf { it.isNotBlank() && it != videoId }
+                    ?.let { fetchYouTubeMusicLyricsForId(it) }
+            if (!resolved.isNullOrBlank()) {
+                Result.success(resolved)
+            } else {
+                Result.failure(IllegalStateException("Lyrics unavailable"))
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+    private suspend inline fun <T> runNonCancellation(block: () -> T): T? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
+    private suspend fun <T> callWithAnonRetry(
+        primarySession: InnerTube,
+        canRetryAnon: Boolean,
+        isValid: (T?) -> Boolean = { it != null },
+        call: suspend (InnerTube) -> T?,
+    ): T? {
+        val primary = runNonCancellation { call(primarySession) }
+        if (isValid(primary) || !canRetryAnon) return primary
+        val isolated = innerTubeX.createIsolatedSession(includeAccount = false).apply {
+            visitorData = null
+        }
+        return runNonCancellation { call(isolated) }
+    }
+
+    private suspend fun fetchYouTubeMusicLyricsForId(targetVideoId: String): String? {
+        val usePrimaryAccount = !innerTubeX.cookie.isNullOrBlank()
+        val primarySession = if (usePrimaryAccount) {
+            innerTubeX
+        } else {
+            innerTubeX.createIsolatedSession(includeAccount = false).apply {
+                visitorData = null
+            }
+        }
+
+        val browseId = callWithAnonRetry(
+            primarySession = primarySession,
+            canRetryAnon = usePrimaryAccount,
+            isValid = { !it.isNullOrBlank() },
+        ) { session ->
+            session.watchQueue(videoId = targetVideoId).lyricsBrowseId
+        }?.takeIf { it.isNotBlank() } ?: return null
+
+        // Retry syncedLyrics on an isolated visitor-free session when web session state triggers staticLayout.
+        val synced = callWithAnonRetry(
+            primarySession = primarySession,
+            canRetryAnon = usePrimaryAccount,
+            isValid = { it != null && it.lines.isNotEmpty() },
+        ) { session ->
+            session.syncedLyrics(browseId)
+        }
+
+        if (synced != null && synced.lines.isNotEmpty()) {
+            val lrc = YouTubeLyricsExtractor.formatTimedLyricsAsLrc(
+                synced.lines.map { line ->
+                    TimedLyricLine(
+                        text = line.text,
+                        startMs = line.startMillis,
+                        endMs = line.endMillis,
+                    )
+                },
+            )
+            if (!lrc.isNullOrBlank()) return lrc
+        }
+
+        return callWithAnonRetry(
+            primarySession = primarySession,
+            canRetryAnon = usePrimaryAccount,
+            isValid = { !it.isNullOrBlank() },
+        ) { session ->
+            session.lyrics(browseId)?.text?.takeIf { it.isNotBlank() }
+        }
+    }
 
     fun markStreamClientFailed(
         videoId: String,

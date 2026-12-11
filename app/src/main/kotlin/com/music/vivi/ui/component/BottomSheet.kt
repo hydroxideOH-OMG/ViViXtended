@@ -25,10 +25,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -151,33 +153,57 @@ class BottomSheetState(
     private val coroutineScope: CoroutineScope,
     private val animatable: Animatable<Dp, AnimationVector1D>,
     private val onAnchorChanged: (Int) -> Unit,
-    val collapsedBound: Dp,
+    initialCollapsedBound: Dp,
 ) : DraggableState by draggableState {
+    internal var collapsedBoundState by mutableStateOf(initialCollapsedBound)
+    internal var pendingAnchorDuringResize by mutableStateOf<Int?>(null)
+
+    val collapsedBound: Dp
+        get() = collapsedBoundState
+
     val dismissedBound: Dp
         get() = animatable.lowerBound!!
 
     val expandedBound: Dp
         get() = animatable.upperBound!!
 
-    val value by animatable.asState()
+    val value by derivedStateOf {
+        when (pendingAnchorDuringResize) {
+            expandedAnchor -> animatable.upperBound!!
+            collapsedAnchor -> collapsedBound
+            dismissedAnchor -> animatable.lowerBound!!
+            else -> animatable.value
+        }
+    }
 
     val isDismissed by derivedStateOf {
-        value == animatable.lowerBound!!
+        pendingAnchorDuringResize?.let { it == dismissedAnchor }
+            ?: (animatable.value == animatable.lowerBound!!)
     }
 
     val isCollapsed by derivedStateOf {
-        value == collapsedBound
+        pendingAnchorDuringResize?.let { it == collapsedAnchor }
+            ?: (animatable.value == collapsedBound)
     }
 
     val isExpanded by derivedStateOf {
-        value == animatable.upperBound
+        pendingAnchorDuringResize?.let { it == expandedAnchor }
+            ?: (animatable.value == animatable.upperBound)
     }
 
     val progress by derivedStateOf {
-        1f - (animatable.upperBound!! - animatable.value) / (animatable.upperBound!! - collapsedBound)
+        when (pendingAnchorDuringResize) {
+            expandedAnchor -> 1f
+            collapsedAnchor, dismissedAnchor -> 0f
+            else -> {
+                val span = animatable.upperBound!! - collapsedBound
+                if (span <= 0.dp) 1f else 1f - (animatable.upperBound!! - animatable.value) / span
+            }
+        }
     }
 
     fun collapse(animationSpec: AnimationSpec<Dp>) {
+        pendingAnchorDuringResize = null
         onAnchorChanged(collapsedAnchor)
         coroutineScope.launch {
             animatable.animateTo(collapsedBound, animationSpec)
@@ -185,6 +211,7 @@ class BottomSheetState(
     }
 
     fun expand(animationSpec: AnimationSpec<Dp>) {
+        pendingAnchorDuringResize = null
         onAnchorChanged(expandedAnchor)
         coroutineScope.launch {
             animatable.animateTo(animatable.upperBound!!, animationSpec)
@@ -218,6 +245,7 @@ class BottomSheetState(
     }
 
     fun dismiss() {
+        pendingAnchorDuringResize = null
         onAnchorChanged(dismissedAnchor)
         coroutineScope.launch {
             animatable.animateTo(animatable.lowerBound!!)
@@ -225,11 +253,13 @@ class BottomSheetState(
     }
     
     suspend fun dismissAndWait() {
+        pendingAnchorDuringResize = null
         onAnchorChanged(dismissedAnchor)
         animatable.animateTo(animatable.lowerBound!!)
     }
 
     fun snapTo(value: Dp) {
+        pendingAnchorDuringResize = null
         coroutineScope.launch {
             animatable.snapTo(value)
         }
@@ -337,25 +367,27 @@ fun rememberBottomSheetState(
     var previousAnchor by rememberSaveable {
         mutableIntStateOf(initialAnchor)
     }
-    val animatable = remember {
-        Animatable(0.dp, Dp.VectorConverter)
-    }
 
-    return remember(dismissedBound, expandedBound, collapsedBound, coroutineScope) {
-        val initialValue = when (previousAnchor) {
-            expandedAnchor -> expandedBound
-            collapsedAnchor -> collapsedBound
-            dismissedAnchor -> dismissedBound
+    fun anchorTarget(anchor: Int, dismissed: Dp, collapsed: Dp, expanded: Dp): Dp =
+        when (anchor) {
+            expandedAnchor -> expanded
+            collapsedAnchor -> collapsed
+            dismissedAnchor -> dismissed
             else -> error("Unknown BottomSheet anchor")
         }
 
-        animatable.updateBounds(dismissedBound.coerceAtMost(expandedBound), expandedBound)
-        coroutineScope.launch {
-            animatable.animateTo(initialValue, NavigationBarAnimationSpec)
+    val animatable = remember {
+        val initialValue = anchorTarget(previousAnchor, dismissedBound, collapsedBound, expandedBound)
+        Animatable(initialValue, Dp.VectorConverter).apply {
+            updateBounds(dismissedBound.coerceAtMost(expandedBound), expandedBound)
         }
+    }
 
+    var stateRef: BottomSheetState? = null
+    val state = remember(coroutineScope, density) {
         BottomSheetState(
             draggableState = DraggableState { delta ->
+                stateRef?.pendingAnchorDuringResize = null
                 coroutineScope.launch {
                     animatable.snapTo(animatable.value - with(density) { delta.toDp() })
                 }
@@ -363,7 +395,48 @@ fun rememberBottomSheetState(
             onAnchorChanged = { previousAnchor = it },
             coroutineScope = coroutineScope,
             animatable = animatable,
-            collapsedBound = collapsedBound
+            initialCollapsedBound = collapsedBound,
         )
     }
+    stateRef = state
+
+    val prevBounds = remember {
+        arrayOf(dismissedBound, collapsedBound, expandedBound)
+    }
+    val boundsChanged =
+        prevBounds[0] != dismissedBound ||
+            prevBounds[1] != collapsedBound ||
+            prevBounds[2] != expandedBound
+
+    if (boundsChanged) {
+        val prevTarget = anchorTarget(previousAnchor, prevBounds[0], prevBounds[1], prevBounds[2])
+        val delta = (animatable.value - prevTarget).value
+        val wasAnchored = !animatable.isRunning && (delta in -0.5f..0.5f)
+        if (wasAnchored) {
+            // Keep sheet expanded/collapsed state intact across bound updates until snapTo completes.
+            state.pendingAnchorDuringResize = previousAnchor
+        }
+        state.collapsedBoundState = collapsedBound
+        animatable.updateBounds(dismissedBound.coerceAtMost(expandedBound), expandedBound)
+        prevBounds[0] = dismissedBound
+        prevBounds[1] = collapsedBound
+        prevBounds[2] = expandedBound
+    }
+
+    LaunchedEffect(dismissedBound, expandedBound, collapsedBound) {
+        state.collapsedBoundState = collapsedBound
+        animatable.updateBounds(dismissedBound.coerceAtMost(expandedBound), expandedBound)
+        val target = anchorTarget(previousAnchor, dismissedBound, collapsedBound, expandedBound)
+        try {
+            if (state.pendingAnchorDuringResize != null || !animatable.isRunning) {
+                animatable.snapTo(target)
+            } else {
+                animatable.animateTo(target, NavigationBarAnimationSpec)
+            }
+        } finally {
+            state.pendingAnchorDuringResize = null
+        }
+    }
+
+    return state
 }
