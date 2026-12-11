@@ -97,6 +97,8 @@ internal class PendingYouTubePlaybackReportStore(
     private val json = Json { ignoreUnknownKeys = true }
     private val revision = MutableStateFlow(0L)
     val changes: StateFlow<Long> = revision.asStateFlow()
+    private val _pendingCount = MutableStateFlow(0)
+    val pendingCount: StateFlow<Int> = _pendingCount.asStateFlow()
     private val lock = Any()
 
     @Volatile
@@ -104,12 +106,17 @@ internal class PendingYouTubePlaybackReportStore(
 
     private var currentGeneration = 0L
 
+    init {
+        refreshPendingCountLocked()
+    }
+
     val generation: Long
         get() = synchronized(lock) { currentGeneration }
 
     fun setBacking(backing: PendingYouTubeHistoryBacking) {
         synchronized(lock) {
             activeBacking = backing
+            refreshPendingCountLocked()
             revision.update { it + 1L }
         }
     }
@@ -218,8 +225,13 @@ internal class PendingYouTubePlaybackReportStore(
         }
     }
 
+    private fun refreshPendingCountLocked() {
+        _pendingCount.value = read().count { it.pings.isNotEmpty() }
+    }
+
     private fun write(entries: List<PendingYouTubePlaybackReport>) {
         activeBacking.writeJson(json.encodeToString(entries))
+        _pendingCount.value = entries.count { it.pings.isNotEmpty() }
         revision.update { it + 1L }
     }
 
