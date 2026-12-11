@@ -25,10 +25,8 @@ import com.metrolist.innertubex.extraction.TokenProviderCapabilities
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
-import com.metrolist.innertubex.lyrics
-import com.metrolist.innertubex.syncedLyrics
-import com.metrolist.innertubex.watchQueue
-import com.music.innertube.utils.TimedLyricLine
+import com.metrolist.innertubex.bodyAsTextLimited
+import com.metrolist.innertubex.models.YouTubeClient as InnerTubeXYouTubeClient
 import com.music.innertube.utils.YouTubeLyricsExtractor
 import com.music.innertube.models.IpVersion
 import com.music.vivi.constants.AudioQuality
@@ -46,11 +44,25 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
+import io.ktor.http.userAgent
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import timber.log.Timber
 import kotlin.time.Clock
 
@@ -60,6 +72,24 @@ object InnerTubeXPlayer {
     private const val STREAM_CLIENT_FAILURE_TTL_MS = 5 * 60 * 1000L
     private const val DEFAULT_STREAM_TTL_SECONDS = 5 * 60
     private const val POTOKEN_WARMUP_VIDEO_ID = "jNQXAC9IVRw"
+    private const val MAX_LYRICS_RESPONSE_BYTES = 4 * 1024 * 1024
+
+    @Volatile
+    private var cachedIosLyricsVisitorData: String? = null
+
+    private val androidMusicLyricsClient by lazy {
+        InnerTubeXYouTubeClient.ANDROID_MUSIC.copy(
+            clientVersion = "8.25.52",
+            userAgent = "com.google.android.apps.youtube.music/8.25.52 (Linux; U; Android 14) gzip",
+            androidSdkVersion = "34",
+        )
+    }
+
+    private val lyricsJson = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        encodeDefaults = true
+    }
 
     @Volatile
     private var applicationContext: Context? = null
@@ -374,67 +404,135 @@ object InnerTubeXPlayer {
             null
         }
 
-    private suspend fun <T> callWithAnonRetry(
-        primarySession: InnerTube,
-        canRetryAnon: Boolean,
-        isValid: (T?) -> Boolean = { it != null },
-        call: suspend (InnerTube) -> T?,
-    ): T? {
-        val primary = runNonCancellation { call(primarySession) }
-        if (isValid(primary) || !canRetryAnon) return primary
-        val isolated = innerTubeX.createIsolatedSession(includeAccount = false).apply {
-            visitorData = null
+    private suspend fun postIosMusicLyrics(
+        endpoint: String,
+        visitorData: String?,
+        videoId: String? = null,
+        browseId: String? = null,
+        fields: String? = null,
+    ): JsonObject {
+        val client = InnerTubeXYouTubeClient.IOS_MUSIC
+        val contextObj = lyricsJson.encodeToJsonElement(
+            client.toContext(innerTubeX.locale, visitorData, null),
+        )
+        val body = buildJsonObject {
+            put("context", contextObj)
+            videoId?.let { put("videoId", it) }
+            browseId?.let { put("browseId", it) }
         }
-        return runNonCancellation { call(isolated) }
+        val response = httpClient.post("https://music.youtube.com/youtubei/v1/$endpoint") {
+            parameter("prettyPrint", false)
+            fields?.let { parameter("fields", it) }
+            header("X-YouTube-Client-Name", client.clientId)
+            header("X-YouTube-Client-Version", client.clientVersion)
+            visitorData?.takeIf(String::isNotBlank)?.let { header("X-Goog-Visitor-Id", it) }
+            userAgent(client.userAgent)
+            setBody(TextContent(body.toString(), ContentType.Application.Json))
+        }
+        if (response.status.value !in 200..299) {
+            throw IllegalStateException("YouTube Music $endpoint failed with HTTP ${response.status.value}")
+        }
+        return lyricsJson.parseToJsonElement(response.bodyAsTextLimited(MAX_LYRICS_RESPONSE_BYTES)).jsonObject
+    }
+
+    private fun extractSyncedLrc(json: JsonObject?): String? {
+        if (json == null) return null
+        val timed = YouTubeLyricsExtractor.extractTimedLyrics(json)
+        if (timed.none { it.startMs > 0L || it.endMs > 0L }) return null
+        return YouTubeLyricsExtractor.formatTimedLyricsAsLrc(timed)?.takeIf { it.isNotBlank() }
+    }
+
+    private fun extractPlainLyricsText(json: JsonObject?): String? {
+        if (json == null) return null
+        YouTubeLyricsExtractor.extractLyricsText(json)?.takeIf { it.isNotBlank() }?.let { return it }
+        return YouTubeLyricsExtractor.extractTimedLyrics(json)
+            .mapNotNull { it.text.trim().takeIf(String::isNotEmpty) }
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString("\n")
     }
 
     private suspend fun fetchYouTubeMusicLyricsForId(targetVideoId: String): String? {
-        val usePrimaryAccount = !innerTubeX.cookie.isNullOrBlank()
-        val primarySession = if (usePrimaryAccount) {
-            innerTubeX
+        val nextJson = runNonCancellation {
+            postIosMusicLyrics(
+                endpoint = "next",
+                visitorData = null,
+                videoId = targetVideoId,
+                fields = "responseContext.visitorData,contents.singleColumnMusicWatchNextResultsRenderer",
+            )
+        } ?: runNonCancellation {
+            val raw = innerTubeX.next(
+                client = InnerTubeXYouTubeClient.WEB_REMIX,
+                videoId = targetVideoId,
+            ).bodyAsTextLimited(MAX_LYRICS_RESPONSE_BYTES)
+            lyricsJson.parseToJsonElement(raw).jsonObject
+        } ?: return null
+
+        val browseId = YouTubeLyricsExtractor.extractLyricsBrowseEndpoint(nextJson)
+            ?.browseId
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        val freshIosVisitorData = nextJson["responseContext"]
+            ?.jsonObject
+            ?.get("visitorData")
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+
+        val androidJson = if (!innerTubeX.cookie.isNullOrBlank()) {
+            runNonCancellation {
+                val raw = innerTubeX.browse(
+                    client = androidMusicLyricsClient,
+                    browseId = browseId,
+                    setLogin = true,
+                ).bodyAsTextLimited(MAX_LYRICS_RESPONSE_BYTES)
+                lyricsJson.parseToJsonElement(raw).jsonObject
+            }
         } else {
-            innerTubeX.createIsolatedSession(includeAccount = false).apply {
-                visitorData = null
+            null
+        }
+        extractSyncedLrc(androidJson)?.let { return it }
+
+        val initialIosVisitorData = cachedIosLyricsVisitorData ?: freshIosVisitorData
+        var iosBrowseJson = runNonCancellation {
+            postIosMusicLyrics(
+                endpoint = "browse",
+                visitorData = initialIosVisitorData,
+                browseId = browseId,
+            )
+        }
+        extractSyncedLrc(iosBrowseJson)?.let { lrc ->
+            if (!initialIosVisitorData.isNullOrBlank()) {
+                cachedIosLyricsVisitorData = initialIosVisitorData
+            }
+            return lrc
+        }
+
+        if (cachedIosLyricsVisitorData != null && freshIosVisitorData != null && freshIosVisitorData != cachedIosLyricsVisitorData) {
+            cachedIosLyricsVisitorData = null
+            iosBrowseJson = runNonCancellation {
+                postIosMusicLyrics(
+                    endpoint = "browse",
+                    visitorData = freshIosVisitorData,
+                    browseId = browseId,
+                )
+            }
+            extractSyncedLrc(iosBrowseJson)?.let { lrc ->
+                cachedIosLyricsVisitorData = freshIosVisitorData
+                return lrc
             }
         }
 
-        val browseId = callWithAnonRetry(
-            primarySession = primarySession,
-            canRetryAnon = usePrimaryAccount,
-            isValid = { !it.isNullOrBlank() },
-        ) { session ->
-            session.watchQueue(videoId = targetVideoId).lyricsBrowseId
-        }?.takeIf { it.isNotBlank() } ?: return null
+        extractPlainLyricsText(iosBrowseJson)?.let { return it }
+        extractPlainLyricsText(androidJson)?.let { return it }
 
-        // Retry syncedLyrics on an isolated visitor-free session when web session state triggers staticLayout.
-        val synced = callWithAnonRetry(
-            primarySession = primarySession,
-            canRetryAnon = usePrimaryAccount,
-            isValid = { it != null && it.lines.isNotEmpty() },
-        ) { session ->
-            session.syncedLyrics(browseId)
+        val webJson = runNonCancellation {
+            val raw = innerTubeX.browse(
+                client = InnerTubeXYouTubeClient.WEB_REMIX,
+                browseId = browseId,
+            ).bodyAsTextLimited(MAX_LYRICS_RESPONSE_BYTES)
+            lyricsJson.parseToJsonElement(raw).jsonObject
         }
-
-        if (synced != null && synced.lines.isNotEmpty()) {
-            val lrc = YouTubeLyricsExtractor.formatTimedLyricsAsLrc(
-                synced.lines.map { line ->
-                    TimedLyricLine(
-                        text = line.text,
-                        startMs = line.startMillis,
-                        endMs = line.endMillis,
-                    )
-                },
-            )
-            if (!lrc.isNullOrBlank()) return lrc
-        }
-
-        return callWithAnonRetry(
-            primarySession = primarySession,
-            canRetryAnon = usePrimaryAccount,
-            isValid = { !it.isNullOrBlank() },
-        ) { session ->
-            session.lyrics(browseId)?.text?.takeIf { it.isNotBlank() }
-        }
+        return extractPlainLyricsText(webJson)
     }
 
     fun markStreamClientFailed(
